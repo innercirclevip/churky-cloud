@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+openai
+python-dotenv
+requests
+python-multipart
+PyPDF2
+python-docx
+duckduckgo-search
+supabase
