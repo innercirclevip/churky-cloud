@@ -149,7 +149,6 @@ def _extract_rows_from_payload(data) -> List[dict]:
             val = data.get(key)
             if isinstance(val, list):
                 return [r for r in val if isinstance(r, dict)]
-        # Support single-turn or flat log objects if structured as user/assistant or prompt/reply
         extracted = []
         if data.get("user") or data.get("message"):
             extracted.append({
@@ -221,7 +220,6 @@ def list_chats_local() -> List[dict]:
     items = []
     seen_ids = set()
 
-    # Primary: structured conversation files inside CHATS_DIR
     for p in sorted(CHATS_DIR.glob("*.json"), key=lambda f: f.stat().st_mtime, reverse=True):
         try:
             rows = _parse_log_file_rows(p)
@@ -243,7 +241,6 @@ def list_chats_local() -> List[dict]:
         except Exception:
             continue
 
-    # Secondary pipe: recover legacy JSONL/JSON logs from logs/ or chats/ if not already listed
     for p in _iter_log_files():
         if p.parent == CHATS_DIR and p.suffix.lower() == ".json" and p.stem in seen_ids:
             continue
@@ -294,7 +291,6 @@ def get_chat_local(chat_id: str) -> List[dict]:
         if rows:
             return sanitize_history(rows)
 
-    # Fallback pipe: search across JSONL/JSON logs for matching chat_id or log_<stem> id
     target = str(chat_id).strip()
     for log_path in _iter_log_files():
         rows = _parse_log_file_rows(log_path)
@@ -509,7 +505,7 @@ def _provider_candidates(mode: str, has_image: bool):
     deepseek_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
 
     gemini_model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip() or "gemini-2.0-flash"
-    groq_model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip() or "llama-3.3-70b-versatile"
+    groq_model = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant").strip() or "llama-3.1-8b-instant"
     openrouter_model = os.getenv("OPENROUTER_MODEL", "openrouter/free").strip() or "openrouter/free"
     deepseek_model = os.getenv("DEEPSEEK_MODEL", "deepseek-chat").strip() or "deepseek-chat"
 
@@ -654,21 +650,48 @@ AUTOMATIC TRIGGERS:
         for provider_name, base_url, api_key, model_name, headers in candidates:
             try:
                 client = OpenAI(base_url=base_url, api_key=api_key, default_headers=headers)
-                active_model = model_name
-                if provider_name == "groq" and not os.getenv("GROQ_MODEL", "").strip():
+                models_to_try = [model_name]
+
+                # Build live fallback model list so a 404 model slug automatically retries active models
+                if provider_name == "groq":
                     try:
                         live = [
                             m_item.id for m_item in client.models.list().data
-                            if "whisper" not in m_item.id.lower() and "guard" not in m_item.id.lower() and "tts" not in m_item.id.lower()
+                            if "whisper" not in m_item.id.lower()
+                            and "guard" not in m_item.id.lower()
+                            and "tts" not in m_item.id.lower()
+                            and "safeguard" not in m_item.id.lower()
                         ]
-                        if live:
-                            pref = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "meta-llama/llama-4-scout-17b-16e-instruct", "llama-3.1-8b-instant"]
-                            active_model = next((p for p in pref if p in live), live[0])
+                        pref = [
+                            "llama-3.3-70b-versatile",
+                            "llama-3.1-8b-instant",
+                            "meta-llama/llama-4-scout-17b-16e-instruct",
+                            "openai/gpt-oss-120b",
+                            "qwen/qwen3-32b",
+                        ]
+                        ordered_live = [p for p in pref if p in live] + [x for x in live if x not in pref]
+                        for lm in ordered_live:
+                            if lm not in models_to_try:
+                                models_to_try.append(lm)
                     except Exception:
-                        pass
+                        for fallback_m in ("llama-3.1-8b-instant", "llama3-70b-8192", "llama3-8b-8192"):
+                            if fallback_m not in models_to_try:
+                                models_to_try.append(fallback_m)
+                elif provider_name == "openrouter":
+                    for fallback_m in ("openrouter/free", "meta-llama/llama-3.3-70b-instruct:free", "google/gemma-3-27b-it:free"):
+                        if fallback_m not in models_to_try:
+                            models_to_try.append(fallback_m)
 
-                resp = client.chat.completions.create(model=active_model, messages=messages)
-                reply = resp.choices[0].message.content or ""
+                for active_model in models_to_try[:5]:
+                    try:
+                        resp = client.chat.completions.create(model=active_model, messages=messages)
+                        reply = resp.choices[0].message.content or ""
+                        if reply:
+                            break
+                    except Exception as model_err:
+                        last_err = f"{provider_name} ({active_model}): {model_err}"
+                        continue
+
                 if reply:
                     break
             except Exception as err:
