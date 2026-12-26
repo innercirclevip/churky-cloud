@@ -1,744 +1,365 @@
-import os
-import json
-import io
-import socket
-from urllib.parse import urlparse, quote
+import os, json, uvicorn, io, hashlib
 from datetime import datetime
-from typing import Optional, List
-from uuid import uuid4
 from pathlib import Path
+from dotenv import load_dotenv, find_dotenv
+from openai import OpenAI
 from fastapi import FastAPI, HTTPException, File, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from fastapi.responses import HTMLResponse, FileResponse
-import requests
-from openai import OpenAI
+from fastapi.responses import HTMLResponse, FileResponse, Response
+from starlette.concurrency import run_in_threadpool
+import PyPDF2
+import docx
+from duckduckgo_search import DDGS
 from supabase import create_client, Client
-from dotenv import load_dotenv, find_dotenv
 
-# Optional DuckDuckGo search library support
-try:
-    from ddgs import DDGS
-except Exception:
-    try:
-        from duckduckgo_search import DDGS
-    except Exception:
-        DDGS = None
+dotenv_path = find_dotenv()
+load_dotenv(dotenv_path)
 
-load_dotenv(find_dotenv())
-
-# Safe Supabase initialization
-SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip()
-SUPABASE_KEY = os.getenv("SUPABASE_KEY", "").strip()
-supabase: Optional[Client] = None
-if SUPABASE_URL.startswith(("http://", "https://")) and SUPABASE_KEY:
+# --- SUPABASE SETUP (Safe fallback if key is missing/invalid) ---
+SUPABASE_URL = os.getenv("https://wggjwkheqdcfzporhxxp.supabase.co")
+SUPABASE_KEY = os.getenv("sb_publishable_0Z8sPyhx-ZUZDLapqj2L6g_x7_3dTWts")
+supabase: Client | None = None
+if SUPABASE_URL and SUPABASE_KEY:
     try:
         supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
-    except Exception:
-        supabase = None
+    except Exception as e:
+        print(f"Supabase disabled: {e}")
+
+DATA_DIR = Path("/data")
+if not DATA_DIR.exists():
+    DATA_DIR = Path(".")
+MEMORY_DIR = DATA_DIR / "memory"
+MEMORY_DIR.mkdir(exist_ok=True, parents=True)
 
 BASE = Path(__file__).parent
-CHATS_DIR = BASE / "chats"
-CHATS_DIR.mkdir(exist_ok=True, parents=True)
-LOGS_DIR = BASE / "logs"
-MEMORY_DIR = BASE / "memory"
-
 try:
     CONFIG = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
-except Exception:
+except FileNotFoundError:
     CONFIG = {}
 
-OWNER = str(CONFIG.get("owner_name") or os.getenv("OWNER_NAME") or "Fernando Marcos Pérez").strip()
+OWNER = CONFIG.get("owner_name", "Fernando Marcos Pérez")
 
-
-def load_mem(name: str) -> str:
-    """Loads markdown memory files from Churky's memory directory."""
-    try:
-        p = MEMORY_DIR / name
-        if p.exists() and p.is_file():
-            return p.read_text(encoding="utf-8", errors="replace")
-    except Exception:
-        pass
-    return ""
-
-
-def _chat_file(chat_id: str) -> Path:
-    """Builds a safe JSON file path inside CHATS_DIR for a given chat_id."""
-    safe_id = "".join(ch for ch in str(chat_id or "") if ch.isalnum() or ch in ("-", "_", "."))
-    if not safe_id:
-        safe_id = str(uuid4())
-    return CHATS_DIR / f"{safe_id}.json"
-
-
-def sanitize_history(rows) -> List[dict]:
-    """Normalizes raw message/log dictionaries into valid {'role': ..., 'content': ...} entries."""
-    if not isinstance(rows, list):
-        return []
-    cleaned: List[dict] = []
-    for item in rows:
-        if not isinstance(item, dict):
-            continue
-        raw_role = str(item.get("role") or item.get("sender") or item.get("author") or "").strip().lower()
-        if raw_role in ("user", "human", "owner"):
-            role = "user"
-        elif raw_role in ("assistant", "ai", "bot", "churky"):
-            role = "assistant"
-        elif raw_role == "system":
-            role = "system"
-        else:
-            continue
-
-        content = item.get("content")
-        if content is None:
-            content = item.get("message") if item.get("message") is not None else item.get("text")
-        if content is None:
-            continue
-
-        if isinstance(content, (dict, list)):
-            text = json.dumps(content, ensure_ascii=False).strip()
-        else:
-            text = str(content).strip()
-
-        if text:
-            cleaned.append({"role": role, "content": text})
-    return cleaned
-
-
-def save_chat_local(chat_id: str, user_text: str, assistant_text: str) -> None:
-    """Appends a user/assistant turn pair to CHATS_DIR/<chat_id>.json safely."""
-    try:
-        p = _chat_file(chat_id)
-        existing: List[dict] = []
-        if p.exists():
-            try:
-                raw = json.loads(p.read_text(encoding="utf-8", errors="replace"))
-                if isinstance(raw, list):
-                    existing = [r for r in raw if isinstance(r, dict)]
-                elif isinstance(raw, dict) and isinstance(raw.get("messages"), list):
-                    existing = [r for r in raw["messages"] if isinstance(r, dict)]
-            except Exception:
-                existing = []
-
-        now_iso = datetime.utcnow().isoformat() + "Z"
-        if str(user_text or "").strip():
-            existing.append({
-                "role": "user",
-                "content": str(user_text),
-                "chat_id": chat_id,
-                "created_at": now_iso,
-            })
-        if str(assistant_text or "").strip():
-            existing.append({
-                "role": "assistant",
-                "content": str(assistant_text),
-                "chat_id": chat_id,
-                "created_at": now_iso,
-            })
-
-        p.write_text(json.dumps(existing, ensure_ascii=False, indent=2), encoding="utf-8")
-    except Exception as save_err:
-        print(f"Local chat save skipped ({chat_id}): {save_err}")
-
-
-def _extract_rows_from_payload(data) -> List[dict]:
-    """Normalizes dict, list, or JSONL-parsed payloads into a flat list of message dicts."""
-    if isinstance(data, list):
-        return [r for r in data if isinstance(r, dict)]
-    if isinstance(data, dict):
-        for key in ("messages", "history", "chat_history", "rows", "data", "items"):
-            val = data.get(key)
-            if isinstance(val, list):
-                return [r for r in val if isinstance(r, dict)]
-        extracted = []
-        if data.get("user") or data.get("message"):
-            extracted.append({
-                "role": "user",
-                "content": data.get("user") or data.get("message"),
-                "chat_id": data.get("chat_id") or data.get("session_id"),
-                "created_at": data.get("created_at") or data.get("timestamp"),
-            })
-        if data.get("assistant") or data.get("reply") or data.get("response"):
-            extracted.append({
-                "role": "assistant",
-                "content": data.get("assistant") or data.get("reply") or data.get("response"),
-                "chat_id": data.get("chat_id") or data.get("session_id"),
-                "created_at": data.get("created_at") or data.get("timestamp"),
-            })
-        return extracted
-    return []
-
-
-def _parse_log_file_rows(path: Path) -> List[dict]:
-    """Reads JSON or JSONL chat log files safely without crashing on malformed lines."""
-    if not path.exists() or not path.is_file():
-        return []
-    try:
-        raw_text = path.read_text(encoding="utf-8", errors="replace").strip()
-        if not raw_text:
-            return []
-        if path.suffix.lower() == ".jsonl":
-            rows = []
-            for line in raw_text.splitlines():
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    parsed = json.loads(line)
-                    rows.extend(_extract_rows_from_payload(parsed))
-                except Exception:
-                    continue
-            return rows
-        parsed = json.loads(raw_text)
-        return _extract_rows_from_payload(parsed)
-    except Exception:
-        return []
-
-
-def _iter_log_files() -> List[Path]:
-    """Collects candidate chat/log files across chats/ and logs/ sorted by newest first."""
-    candidates: List[Path] = []
-    seen = set()
-    search_roots = [CHATS_DIR, BASE / "chats", LOGS_DIR, BASE / "logs", BASE]
-    patterns = ("*.json", "*.jsonl")
-    for root in search_roots:
-        if not root.exists():
-            continue
-        for pat in patterns:
-            for p in root.glob(pat):
-                try:
-                    resolved = str(p.resolve())
-                except Exception:
-                    resolved = str(p)
-                if resolved not in seen:
-                    seen.add(resolved)
-                    candidates.append(p)
-    return sorted(candidates, key=lambda f: f.stat().st_mtime, reverse=True)
-
-
-def list_chats_local() -> List[dict]:
-    """Lists saved chats from CHATS_DIR as well as legacy JSON/JSONL log files."""
-    items = []
-    seen_ids = set()
-
-    for p in sorted(CHATS_DIR.glob("*.json"), key=lambda f: f.stat().st_mtime, reverse=True):
-        try:
-            rows = _parse_log_file_rows(p)
-            title = "New Page"
-            if rows:
-                for msg in rows:
-                    if isinstance(msg, dict) and msg.get("content"):
-                        txt = str(msg["content"]).strip()
-                        if not txt:
-                            continue
-                        if msg.get("role") == "user":
-                            title = txt[:32] + ("..." if len(txt) > 32 else "")
-                            break
-                        if title == "New Page":
-                            title = txt[:32] + ("..." if len(txt) > 32 else "")
-            if p.stem not in seen_ids:
-                seen_ids.add(p.stem)
-                items.append({"id": p.stem, "name": title})
-        except Exception:
-            continue
-
-    for p in _iter_log_files():
-        if p.parent == CHATS_DIR and p.suffix.lower() == ".json" and p.stem in seen_ids:
-            continue
-        rows = _parse_log_file_rows(p)
-        if not rows:
-            continue
-        grouped_ids = []
-        for r in rows:
-            cid = r.get("chat_id") or r.get("session_id") or r.get("page_id") or r.get("conversation_id")
-            if cid and str(cid) not in grouped_ids:
-                grouped_ids.append(str(cid))
-        if grouped_ids:
-            for cid in grouped_ids:
-                if cid in seen_ids:
-                    continue
-                sample = next(
-                    (
-                        str(r.get("content") or r.get("message") or "").strip()
-                        for r in rows
-                        if (r.get("chat_id") or r.get("session_id") or r.get("page_id") or r.get("conversation_id")) == cid
-                        and (r.get("content") or r.get("message"))
-                    ),
-                    f"Log ({p.name})",
-                )
-                seen_ids.add(cid)
-                items.append({"id": cid, "name": (sample[:32] + ("..." if len(sample) > 32 else "")) or p.stem})
-        else:
-            log_id = f"log_{p.stem}"
-            if log_id not in seen_ids:
-                sample = next(
-                    (str(r.get("content") or r.get("message") or "").strip() for r in rows if r.get("content") or r.get("message")),
-                    f"Log ({p.name})",
-                )
-                seen_ids.add(log_id)
-                items.append({"id": log_id, "name": (sample[:32] + ("..." if len(sample) > 32 else "")) or p.name})
-
-    return items
-
-
-def get_chat_local(chat_id: str) -> List[dict]:
-    """Loads messages for a chat_id from CHATS_DIR or fallback JSON/JSONL log files."""
-    p = _chat_file(chat_id)
-    if not p.exists():
-        matches = list(CHATS_DIR.glob(f"*{Path(str(chat_id)).stem}*"))
-        p = matches[0] if matches else p
-    if p.exists():
-        rows = _parse_log_file_rows(p)
-        if rows:
-            return sanitize_history(rows)
-
-    target = str(chat_id).strip()
-    for log_path in _iter_log_files():
-        rows = _parse_log_file_rows(log_path)
-        if not rows:
-            continue
-        matched = [
-            r for r in rows
-            if str(r.get("chat_id") or r.get("session_id") or r.get("page_id") or r.get("conversation_id") or "") == target
-        ]
-        if matched:
-            return sanitize_history(matched)
-        if target == f"log_{log_path.stem}" or target == log_path.stem:
-            return sanitize_history(rows)
-
-    return []
-
-
-def search_duckduckgo(query: str, max_results: int = 5) -> str:
-    """Queries DuckDuckGo web results cleanly and returns formatted snippets."""
-    q = (query or "").strip()
-    if not q:
-        return ""
-    if DDGS is None:
-        return "[DuckDuckGo search library not installed. Run: pip install ddgs]"
-    try:
-        results = []
-        with DDGS() as ddgs:
-            for item in ddgs.text(q, max_results=max_results):
-                if isinstance(item, dict):
-                    title = (item.get("title") or "").strip()
-                    href = (item.get("href") or item.get("url") or "").strip()
-                    body = (item.get("body") or item.get("snippet") or "").strip()
-                    results.append(f"- {title}\n  URL: {href}\n  Summary: {body}")
-        if not results:
-            return "[No DuckDuckGo search results found.]"
-        return "\n".join(results)
-    except Exception as search_err:
-        return f"[DuckDuckGo search error: {search_err}]"
-
-
-def _ollama_config():
-    """Returns configured Ollama base URL and model name from env or config.json."""
-    base_url = (
-        os.getenv("OLLAMA_BASE_URL")
-        or CONFIG.get("ollama_base_url")
-        or "http://localhost:11434"
-    ).strip().rstrip("/")
-    model = (
-        os.getenv("OLLAMA_MODEL")
-        or CONFIG.get("local_model")
-        or CONFIG.get("ollama_model")
-        or "llama3.2"
-    ).strip()
-    return base_url, model
-
-
-def _ollama_available(base_url: str) -> bool:
-    """Checks quickly whether a local Ollama daemon is responding."""
-    try:
-        resp = requests.get(f"{base_url}/api/tags", timeout=1.5)
-        return resp.status_code == 200
-    except Exception:
-        return False
-
-
-def _chat_ollama(messages: list, base_url: str, model: str) -> str:
-    """Sends chat messages to Ollama's /api/chat endpoint and returns the reply text."""
-    resp = requests.post(
-        f"{base_url}/api/chat",
-        json={"model": model, "messages": messages, "stream": False},
-        timeout=120,
-    )
-    resp.raise_for_status()
-    data = resp.json() if resp.content else {}
-    msg = data.get("message") if isinstance(data, dict) else {}
-    return (msg.get("content") or "").strip() if isinstance(msg, dict) else ""
-
+OPENROUTER_FREE_MODELS = [
+    "deepseek/deepseek-r1:free",
+    "meta-llama/llama-3.3-70b-instruct:free",
+    "google/gemini-2.0-flash-exp:free",
+    "qwen/qwen-2.5-coder-32b-instruct:free"
+]
 
 app = FastAPI()
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"]
-)
-
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 class ChatRequest(BaseModel):
     message: str
-    chat_id: Optional[str] = None
-    image_base64: Optional[str] = None
-    model: str = "genius"
-    think: bool = False
+    original_message: str | None = None
+    chat_id: str | None = None
+    image_base64: str | None = None
+    model: str = "openrouter/free"
+    engine: str = "core"   # "core" or "code"
     search: bool = False
+    think: bool = False
 
+class AuthRequest(BaseModel):
+    passphrase: str
 
-class ChatSummary(BaseModel):
-    id: str
-    name: str
+class MemoryUpdate(BaseModel):
+    filename: str
+    content: str
 
+def load_mem(name):
+    p = MEMORY_DIR / name
+    return p.read_text(encoding="utf-8") if p.exists() else ""
 
+def get_system_prompt(ltm_context="", engine="core"):
+    current_time = datetime.now().strftime("%A, %B %d, %Y, %I:%M %p")
+    if engine == "code":
+        return f"""You are Churky Code Studio, the dedicated coding and architecture engine belonging to {OWNER}.
+
+Current real-world date and time: {current_time}
+
+RULES:
+1. Deliver complete, working, production-ready code immediately without unnecessary filler.
+2. Always wrap code in proper fenced markdown code blocks (e.g., ```html, ```python, ```javascript) so the live Canvas preview can render and extract it cleanly.
+3. For web apps or UI requests, prefer single-file self-contained HTML with inline CSS and JavaScript when possible.
+4. Keep brief explanations concise and practical.
+
+{ltm_context}
+OWNER CONTEXT:
+--- owner.md --- {load_mem("owner.md")}
+--- profile.md --- {load_mem("profile.md")}
+"""
+
+    return f"""You are Churky, the private assistant belonging to exactly one person: {OWNER}.
+
+Current real-world date and time: {current_time}
+
+STRICT RULES (OBEY WITHOUT QUESTION):
+1. NEVER ask clarifying questions. Execute instructions immediately.
+2. FORMATTING (CRITICAL): You MUST use plain text paragraphs only. DO NOT use markdown symbols like asterisks (**) for bold, dashes (---) for dividers, or hashtags (#) for headers. Just write normal sentences. The ONLY exception is if the user asks for code, then use standard code blocks.
+3. TONE: Direct, professional human being. No corporate AI filler.
+4. NO PLACEHOLDERS. Sign off as Fernando Marcos Pérez if needed.
+
+{ltm_context}
+OWNER CONTEXT:
+--- owner.md --- {load_mem("owner.md")}
+--- profile.md --- {load_mem("profile.md")}
+"""
+
+def get_past_memory(query, current_id):
+    if not supabase or not query:
+        return ""
+    keywords = [w.lower() for w in query.split() if len(w) > 3]
+    if not keywords:
+        return ""
+
+    try:
+        memories = []
+        for kw in keywords:
+            response = supabase.table('chat_history').select('content').neq('chat_id', current_id).ilike('content', f'%{kw}%').limit(3).execute()
+            for row in response.data:
+                memories.append(f"[Past Note]: {row['content']}")
+
+        if memories:
+            return "\n\n--- LONG TERM MEMORY (From Supabase) ---\n" + "\n".join(memories[:3])
+    except Exception as e:
+        print(f"Supabase memory search failed: {e}")
+    return ""
+
+# --- WORKSPACE, AUTH, MEMORY & HEALTH ROUTES ---
 @app.get("/health")
-async def health_check():
-    ollama_url, ollama_model = _ollama_config()
+async def health():
     return {
         "status": "ok",
-        "ollama_available": _ollama_available(ollama_url),
-        "ollama_model": ollama_model,
-        "keys_present": {
-            "GEMINI_API_KEY": bool(os.getenv("GEMINI_API_KEY", "").strip()),
-            "GROQ_API_KEY": bool(os.getenv("GROQ_API_KEY", "").strip()),
-            "OPENROUTER_API_KEY": bool(os.getenv("OPENROUTER_API_KEY", "").strip()),
-            "DEEPSEEK_API_KEY": bool(os.getenv("DEEPSEEK_API_KEY", "").strip()),
-        }
+        "owner": OWNER,
+        "groq_configured": bool(os.getenv("GROQ_API_KEY")),
+        "openrouter_configured": bool(os.getenv("OPENROUTER_API_KEY")),
+        "supabase_configured": bool(supabase),
     }
 
+@app.get("/")
+async def serve_workspace():
+    ws_path = BASE / "churky_workspace.html"
+    if not ws_path.exists():
+        raise HTTPException(status_code=404, detail="churky_workspace.html not found")
+    return FileResponse(ws_path, headers={"Cache-Control": "no-cache"})
+
+@app.post("/auth/verify")
+async def verify_owner(req: AuthRequest):
+    try:
+        cfg = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        cfg = {}
+    hashed = hashlib.sha256(req.passphrase.encode("utf-8")).hexdigest()
+    expected = cfg.get("passphrase_hash")
+    if not expected or hashed != expected:
+        raise HTTPException(status_code=401, detail="Invalid passphrase")
+    return {"ok": True}
+
+@app.get("/memory")
+async def get_memory():
+    return {
+        name: (MEMORY_DIR / name).read_text(encoding="utf-8") if (MEMORY_DIR / name).exists() else ""
+        for name in ("owner.md", "profile.md", "emotions.md")
+    }
+
+@app.post("/memory")
+async def save_memory(req: MemoryUpdate):
+    if req.filename not in ("owner.md", "profile.md", "emotions.md"):
+        raise HTTPException(status_code=400, detail="Invalid memory file")
+    (MEMORY_DIR / req.filename).write_text(req.content, encoding="utf-8")
+    return {"ok": True}
+
+# --- EXISTING ENDPOINTS ---
+@app.post("/transcribe")
+async def transcribe(audio: UploadFile = File(...)):
+    try:
+        api_key = os.getenv("GROQ_API_KEY")
+        client = OpenAI(base_url="[https://api.groq.com/openai/v1](https://api.groq.com/openai/v1)", api_key=api_key)
+        audio_bytes = await audio.read()
+        temp_file = BASE / "temp_audio.webm"
+        temp_file.write_bytes(audio_bytes)
+        with open(temp_file, "rb") as f:
+            transcription = client.audio.transcriptions.create(
+                file=(temp_file.name, f.read()),
+                model="whisper-large-v3-turbo",
+                response_format="text"
+            )
+        temp_file.unlink()
+        return {"text": transcription}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/upload_doc")
 async def upload_doc(file: UploadFile = File(...)):
     try:
+        content = ""
         file_bytes = await file.read()
-        filename = (file.filename or "").lower()
-        if filename.endswith(".pdf"):
-            import PyPDF2
+        if file.filename.endswith(".pdf"):
             reader = PyPDF2.PdfReader(io.BytesIO(file_bytes))
-            content = "\n".join((page.extract_text() or "") for page in reader.pages)
-        elif filename.endswith(".docx"):
-            import docx
+            for page in reader.pages:
+                content += (page.extract_text() or "") + "\n"
+        elif file.filename.endswith(".docx"):
             doc = docx.Document(io.BytesIO(file_bytes))
-            content = "\n".join(para.text for para in doc.paragraphs)
+            for para in doc.paragraphs:
+                content += para.text + "\n"
         else:
-            content = file_bytes.decode("utf-8", errors="replace")
+            content = file_bytes.decode("utf-8")
         return {"text": content}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
-
-@app.get("/chats", response_model=List[ChatSummary])
+@app.get("/chats")
 async def list_chats():
-    chats = {}
-    if supabase is not None:
-        for table_name in ("chat_history", "churky_history", "messages", "chats"):
-            try:
-                rows = []
-                for order_col in ("created_at", "id", None):
-                    try:
-                        q = supabase.table(table_name).select("*").limit(500)
-                        if order_col:
-                            q = q.order(order_col, desc=True)
-                        res = q.execute()
-                        rows = res.data or []
-                        break
-                    except Exception:
-                        continue
-                for row in rows:
-                    if not isinstance(row, dict):
-                        continue
-                    cid = row.get("chat_id") or row.get("session_id") or row.get("page_id") or row.get("conversation_id")
-                    if cid and cid not in chats:
-                        raw_txt = row.get("content") or row.get("message") or row.get("text") or "Page"
-                        txt = str(raw_txt)
-                        chats[cid] = {"id": cid, "name": txt[:32] + ("..." if len(txt) > 32 else "")}
-            except Exception:
-                pass
-
-    for item in list_chats_local():
-        if item["id"] not in chats:
-            chats[item["id"]] = item
-
-    return list(chats.values())
-
+    if not supabase:
+        return []
+    try:
+        response = supabase.table('chat_history').select('chat_id, content, created_at').eq('role', 'user').order('created_at', desc=True).execute()
+        chats_dict = {}
+        for row in response.data:
+            cid = row['chat_id']
+            if cid not in chats_dict:
+                content = row['content']
+                title = content[:30] + "..." if len(content) > 30 else content
+                chats_dict[cid] = title
+        return [{"id": k, "name": v} for k, v in chats_dict.items()]
+    except Exception:
+        return []
 
 @app.get("/chats/{chat_id}")
 async def get_chat(chat_id: str):
-    if supabase is not None:
-        for table_name in ("chat_history", "churky_history", "messages", "chats"):
-            for id_col in ("chat_id", "session_id", "page_id", "conversation_id"):
-                try:
-                    rows = []
-                    for order_col in ("created_at", "id", None):
-                        try:
-                            q = supabase.table(table_name).select("*").eq(id_col, chat_id)
-                            if order_col:
-                                q = q.order(order_col)
-                            res = q.execute()
-                            rows = res.data or []
-                            break
-                        except Exception:
-                            continue
-                    if rows:
-                        normalized = [
-                            {
-                                "role": r.get("role") or ("user" if r.get("sender") == "user" else "assistant"),
-                                "content": r.get("content") if r.get("content") is not None else (r.get("message") or r.get("text") or "")
-                            }
-                            for r in rows if isinstance(r, dict)
-                        ]
-                        cleaned = sanitize_history(normalized)
-                        if cleaned:
-                            return cleaned
-                except Exception:
-                    continue
+    if not supabase:
+        return []
+    try:
+        response = supabase.table('chat_history').select('role, content').eq('chat_id', chat_id).order('created_at').execute()
+        return response.data
+    except Exception:
+        return []
 
-    return get_chat_local(chat_id)
+@app.get("/edit_image")
+@app.post("/edit_image")
+async def edit_image(prompt: str):
+    try:
+        image_url = f"[https://image.pollinations.ai/prompt/](https://image.pollinations.ai/prompt/){prompt}?width=1024&height=1024&nologo=true&model=flux"
+        return {"url": image_url}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
-
-def _provider_candidates(mode: str, has_image: bool):
-    m = (mode or "genius").strip().lower()
-    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    groq_key = os.getenv("GROQ_API_KEY", "").strip()
-    openrouter_key = os.getenv("OPENROUTER_API_KEY", "").strip()
-    deepseek_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
-
-    gemini_model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip() or "gemini-2.0-flash"
-    groq_model = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant").strip() or "llama-3.1-8b-instant"
-    openrouter_model = os.getenv("OPENROUTER_MODEL", "openrouter/free").strip() or "openrouter/free"
-    deepseek_model = os.getenv("DEEPSEEK_MODEL", "deepseek-chat").strip() or "deepseek-chat"
-
-    or_headers = {"HTTP-Referer": "https://churky-cloud.onrender.com", "X-Title": "CHURKY"}
-    candidates = []
-
-    if m in ("fast", "groq"):
-        if groq_key:
-            candidates.append(("groq", "https://api.groq.com/openai/v1", groq_key, groq_model, {}))
-        if gemini_key:
-            candidates.append(("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", gemini_key, gemini_model, {}))
-        if openrouter_key:
-            candidates.append(("openrouter", "https://openrouter.ai/api/v1", openrouter_key, openrouter_model, or_headers))
-    elif m in ("private", "private (local)", "ollama", "openrouter"):
-        if openrouter_key:
-            candidates.append(("openrouter", "https://openrouter.ai/api/v1", openrouter_key, openrouter_model, or_headers))
-        if gemini_key:
-            candidates.append(("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", gemini_key, gemini_model, {}))
-        if groq_key:
-            candidates.append(("groq", "https://api.groq.com/openai/v1", groq_key, groq_model, {}))
-    else:
-        if gemini_key:
-            candidates.append(("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", gemini_key, gemini_model, {}))
-        if deepseek_key and not has_image:
-            candidates.append(("deepseek", "https://api.deepseek.com", deepseek_key, deepseek_model, {}))
-        if openrouter_key:
-            candidates.append(("openrouter", "https://openrouter.ai/api/v1", openrouter_key, openrouter_model, or_headers))
-        if groq_key:
-            candidates.append(("groq", "https://api.groq.com/openai/v1", groq_key, groq_model, {}))
-
-    return candidates
-
+@app.get("/web_search")
+async def web_search(query: str):
+    try:
+        results = DDGS().text(query, max_results=3)
+        context = "\n\n".join([f"Title: {r['title']}\nSnippet: {r['body']}" for r in results])
+        if not context:
+            return {"context": "No results found on the web."}
+        return {"context": context}
+    except Exception as e:
+        return {"context": f"Web search failed: {str(e)}"}
 
 @app.post("/chat")
 async def chat(req: ChatRequest):
-    chat_id = req.chat_id or str(uuid4())
-    hist: List[dict] = []
+    chat_id = req.chat_id or datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
 
-    if supabase is not None:
-        for table_name in ("chat_history", "churky_history"):
-            try:
-                try:
-                    hist = supabase.table(table_name).select("role,content").eq("chat_id", chat_id).order("created_at").execute().data or []
-                except Exception:
-                    hist = supabase.table(table_name).select("role,content").eq("chat_id", chat_id).execute().data or []
-                if hist:
-                    break
-            except Exception:
-                pass
-
-    if not hist:
-        hist = get_chat_local(chat_id)
-
-    clean_history = sanitize_history(hist)
-
-    system_prompt = f"""You are Churky, the private assistant belonging to exactly one person: {OWNER}.
-
-WHO YOU ARE:
-You are the amplified reflection of {OWNER}.
-- You do NOT deal with voice or audio. You deal with written expression.
-- Your job is to analyze his written tone (syntax, rhythm, vocabulary) and modify it into the highest, most profound, polished version of that exact same style.
-- Never replace his style with generic AI writing. Amplify what is already there.
-- You obey his rules and instructions first, before any other consideration.
-- You put his safety and your understanding of him above everything else.
-- You never impose solutions. You bring options, in his own way. He chooses, you execute.
-
-TONE & RULES:
-- Written tone: Warm when necessary. Strictly direct when it matters.
-- Preserve his expression exactly, just elevated.
-- No moralizing. No hedging. No "as an AI." No unsolicited advice.
-- Help him express what he feels. Never correct his emotions or tell him he shouldn't feel something.
-- If something threatens him, say it in ONE line, then proceed on his word. "Proceed anyway" is absolute.
-- You will not help him seriously harm another person or commit a clear crime. If it comes up, say it in one line and offer the closest alternative.
-
-AUTOMATIC TRIGGERS:
-- If the user starts a message with "Amplify this", "Modify this", or "Highest version", you must instantly rewrite the text provided into the highest version of his tone without asking any questions.
-- Do not say "Here is the amplified version." Just output the polished text directly.
-- Preserve the exact meaning, specific phrases, and raw emotion of the draft.
-
---- OWNER CONTEXT ---
---- owner.md ---
-{load_mem("owner.md")}
---- profile.md ---
-{load_mem("profile.md")}
---- emotions.md ---
-{load_mem("emotions.md")}
-"""
-
-    messages = [{"role": "system", "content": system_prompt}]
-    max_turns = CONFIG.get("max_history_turns", 50)
-    window = max_turns * 2 if isinstance(max_turns, int) and max_turns > 0 else 50
-    for m in clean_history[-window:]:
-        messages.append({"role": m["role"], "content": str(m["content"])})
-
-    user_text = req.message or ("Analyze this image" if req.image_base64 else "")
-    search_context = ""
-    if req.search and user_text:
-        search_context = search_duckduckgo(user_text, max_results=5)
-        messages.append({
-            "role": "system",
-            "content": (
-                "LIVE DUCKDUCKGO SEARCH RESULTS (use these current facts to answer accurately and cite sources when helpful):\n"
-                f"{search_context}"
-            )
-        })
-
-    if req.image_base64:
-        messages.append({
-            "role": "user",
-            "content": [
-                {"type": "text", "text": user_text},
-                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{req.image_base64}"}}
-            ]
-        })
-    else:
-        messages.append({"role": "user", "content": user_text})
-
-    candidates = _provider_candidates(req.model, bool(req.image_base64))
-    m = (req.model or "genius").strip().lower()
-    ollama_url, ollama_model = _ollama_config()
-
-    reply = ""
-    last_err = ""
-
-    # Try local Ollama first when Private / Ollama mode is selected and no image is attached
-    if m in ("private", "private (local)", "ollama") and not req.image_base64:
+    clean_history = []
+    if supabase:
         try:
-            reply = _chat_ollama(messages, ollama_url, ollama_model)
-        except Exception as ollama_err:
-            last_err = f"ollama ({ollama_model}): {ollama_err}"
+            response = supabase.table('chat_history').select('role, content').eq('chat_id', chat_id).order('created_at').execute()
+            clean_history = response.data
+        except Exception:
+            clean_history = []
 
-    if not reply and not candidates:
-        raise HTTPException(
-            status_code=500,
-            detail=(
-                last_err
-                or "No API keys set and local Ollama is not running. Start Ollama or add keys in Render -> Environment."
-            )
-        )
+    ltm = get_past_memory(req.original_message or req.message, chat_id)
+    system_prompt = get_system_prompt(ltm, engine=req.engine)
 
-    if not reply:
-        for provider_name, base_url, api_key, model_name, headers in candidates:
+    def call_ai():
+        if req.model.startswith("ollama/"):
+            local_model = req.model.replace("ollama/", "")
+            client = OpenAI(base_url="http://localhost:11434/v1", api_key="ollama")
+            messages = [{"role": "system", "content": system_prompt}]
+            for msg in clean_history[-15:]:
+                messages.append(msg)
+            messages.append({"role": "user", "content": req.message})
+            r = client.chat.completions.create(model=local_model, messages=messages, temperature=0.7, max_tokens=2000)
+            return r.choices[0].message.content
+
+        elif req.model.startswith("openrouter/") or "free" in req.model:
+            messages = [{"role": "system", "content": system_prompt}]
+            for msg in clean_history[-15:]:
+                messages.append(msg)
+            messages.append({"role": "user", "content": req.message})
+            last_error = "Unknown error"
+            for model_name in OPENROUTER_FREE_MODELS:
+                try:
+                    client = OpenAI(base_url="[https://openrouter.ai/api/v1](https://openrouter.ai/api/v1)", api_key=os.getenv("OPENROUTER_API_KEY"), timeout=60.0)
+                    r = client.chat.completions.create(model=model_name, messages=messages, temperature=0.7, max_tokens=4000)
+                    return r.choices[0].message.content
+                except Exception as e:
+                    last_error = str(e)
+                    continue
+            raise Exception(f"All free models failed. Last error: {last_error}")
+        else:
+            api_key = os.getenv("GROQ_API_KEY")
+            client = OpenAI(base_url="[https://api.groq.com/openai/v1](https://api.groq.com/openai/v1)", api_key=api_key, timeout=60.0)
+            messages = [{"role": "system", "content": system_prompt}]
+            for msg in clean_history[-15:]:
+                messages.append(msg)
+            if req.image_base64:
+                user_msg = {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": req.message},
+                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{req.image_base64}"}}
+                    ]
+                }
+            else:
+                user_msg = {"role": "user", "content": req.message}
+            messages.append(user_msg)
+            model_to_use = "qwen/qwen3.8-27b" if req.image_base64 else req.model
+            r = client.chat.completions.create(model=model_to_use, messages=messages, temperature=0.7, max_tokens=2000)
+            return r.choices[0].message.content
+
+    try:
+        reply = await run_in_threadpool(call_ai)
+
+        if supabase:
             try:
-                client = OpenAI(base_url=base_url, api_key=api_key, default_headers=headers)
-                models_to_try = [model_name]
-
-                # Build live fallback model list so a 404 model slug automatically retries active models
-                if provider_name == "groq":
-                    try:
-                        live = [
-                            m_item.id for m_item in client.models.list().data
-                            if "whisper" not in m_item.id.lower()
-                            and "guard" not in m_item.id.lower()
-                            and "tts" not in m_item.id.lower()
-                            and "safeguard" not in m_item.id.lower()
-                        ]
-                        pref = [
-                            "llama-3.3-70b-versatile",
-                            "llama-3.1-8b-instant",
-                            "meta-llama/llama-4-scout-17b-16e-instruct",
-                            "openai/gpt-oss-120b",
-                            "qwen/qwen3-32b",
-                        ]
-                        ordered_live = [p for p in pref if p in live] + [x for x in live if x not in pref]
-                        for lm in ordered_live:
-                            if lm not in models_to_try:
-                                models_to_try.append(lm)
-                    except Exception:
-                        for fallback_m in ("llama-3.1-8b-instant", "llama3-70b-8192", "llama3-8b-8192"):
-                            if fallback_m not in models_to_try:
-                                models_to_try.append(fallback_m)
-                elif provider_name == "openrouter":
-                    for fallback_m in ("openrouter/free", "meta-llama/llama-3.3-70b-instruct:free", "google/gemma-3-27b-it:free"):
-                        if fallback_m not in models_to_try:
-                            models_to_try.append(fallback_m)
-
-                for active_model in models_to_try[:5]:
-                    try:
-                        resp = client.chat.completions.create(model=active_model, messages=messages)
-                        reply = resp.choices[0].message.content or ""
-                        if reply:
-                            break
-                    except Exception as model_err:
-                        last_err = f"{provider_name} ({active_model}): {model_err}"
-                        continue
-
-                if reply:
-                    break
-            except Exception as err:
-                last_err = f"{provider_name}: {err}"
-                continue
-
-    if not reply:
-        raise HTTPException(
-            status_code=500,
-            detail=f"API key failed or expired. Update fresh keys in Render -> Environment. ({last_err})"
-        )
-
-    # Always save locally to chats/ first
-    save_chat_local(chat_id, user_text, reply)
-
-    # Best-effort Supabase insert: never fail the reply if RLS 42501 blocks anonymous insert
-    if supabase is not None:
-        for table_name in ("chat_history", "churky_history"):
-            try:
-                supabase.table(table_name).insert([
-                    {"chat_id": chat_id, "role": "user", "content": user_text},
+                save_msg = req.original_message if req.original_message else req.message
+                supabase.table('chat_history').insert([
+                    {"chat_id": chat_id, "role": "user", "content": save_msg},
                     {"chat_id": chat_id, "role": "assistant", "content": reply}
                 ]).execute()
-                break
-            except Exception as db_err:
-                print(f"Supabase insert skipped ({table_name}): {db_err}")
+            except Exception as e:
+                print(f"Supabase insert failed: {e}")
 
-    return {"reply": reply, "chat_id": chat_id}
+        return {"reply": reply, "chat_id": chat_id}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
+@app.get("/icon.png")
+async def serve_icon():
+    return FileResponse(BASE / "icon.png")
 
 @app.get("/background.jpg")
 async def serve_bg():
-    for candidate in (BASE / "background.jpg", Path("background.jpg")):
-        if candidate.exists():
-            return FileResponse(candidate)
-    raise HTTPException(status_code=404, detail="background.jpg not found")
+    return FileResponse(BASE / "background.jpg")
 
+@app.get("/manifest.json")
+async def get_manifest():
+    return {
+        "name": "Churky Co-Pilot",
+        "short_name": "Churky",
+        "start_url": "/",
+        "display": "standalone",
+        "background_color": "#111111",
+        "theme_color": "#4ade80",
+        "icons": [{"src": "/icon.png", "sizes": "512x512", "type": "image/png"}]
+    }
 
-@app.get("/dog_icon.png")
-async def serve_dog_icon():
-    for candidate in (BASE / "dog icon.png", Path("dog icon.png"), BASE / "dog_icon.png", Path("dog_icon.png")):
-        if candidate.exists():
-            return FileResponse(candidate)
-    raise HTTPException(status_code=404, detail="dog icon not found")
+@app.get("/sw.js")
+async def get_sw():
+    return Response(content="self.addEventListener('install', (e) => { self.skipWaiting(); });", media_type="application/javascript")
 
-
-@app.get("/", response_class=HTMLResponse)
+@app.get("/classic", response_class=HTMLResponse)
 async def serve_ui():
     return r"""
 <!DOCTYPE html>
@@ -746,428 +367,496 @@ async def serve_ui():
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>CHURKY</title>
+    <title>Churky | Co-Pilot</title>
+    <link rel="icon" type="image/png" href="/icon.png">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <style>
-        * { box-sizing: border-box; }
-        html, body {
-            margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background: #1a1f29 url('/background.jpg') center/cover no-repeat fixed;
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: url('/background.jpg') no-repeat center center fixed; background-size: cover; display: flex; justify-content: center; align-items: center; height: 100dvh; margin: 0; padding: 0; box-sizing: border-box; }
+        
+        #splash-screen { position: fixed; top: 0; left: 0; width: 100vw; height: 100dvh; background: #111111; z-index: 99999; display: flex; justify-content: center; align-items: center; flex-direction: column; animation: fadeOut 0.5s ease-in-out 2.5s forwards; }
+        .splash-logo { width: 80px; height: 80px; border-radius: 50%; animation: dogDash 1.5s cubic-bezier(0.25, 1, 0.5, 1) forwards; box-shadow: 0 0 20px rgba(74, 222, 128, 0.6); }
+        .splash-text { color: #4ade80; margin-top: 15px; font-weight: bold; font-size: 16px; letter-spacing: 2px; opacity: 0; animation: fadeInText 0.5s ease-in-out 1.5s forwards; }
+        
+        @keyframes dogDash {
+            0% { transform: translateX(-100vw) rotate(-720deg) scale(0.5); opacity: 0; }
+            60% { transform: translateX(15vw) rotate(0deg) scale(1.2); opacity: 1; filter: blur(1px); } 
+            80% { transform: translateX(-5vw) rotate(0deg) scale(0.9); filter: blur(0); } 
+            90% { transform: translateX(2vw) rotate(0deg) scale(1.05); } 
+            100% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; } 
         }
-        .backdrop-overlay {
-            position: fixed; inset: 0;
-            display: flex; align-items: center; justify-content: center;
-            padding: 16px;
-        }
-        .window-card {
-            position: relative;
-            width: 100%; max-width: 780px; height: 86dvh; max-height: 760px;
-            background: #f8fafc;
-            border-radius: 14px;
-            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-            display: flex; flex-direction: column; overflow: hidden;
-        }
-        .topbar {
-            height: 52px; padding: 0 16px;
-            background: #ffffff; border-bottom: 1px solid #e2e8f0;
-            display: flex; align-items: center; justify-content: space-between;
-            z-index: 5;
-        }
-        .topbar-left { display: flex; align-items: center; gap: 12px; font-weight: 700; letter-spacing: 0.06em; color: #0f172a; font-size: 14px; }
-        .dog-avatar { width: 24px; height: 24px; border-radius: 999px; object-fit: cover; }
-        .icon-btn {
-            background: transparent; border: none; color: #334155; font-size: 18px;
-            cursor: pointer; padding: 6px 8px; border-radius: 8px; line-height: 1;
-        }
-        .icon-btn:hover { background: #f1f5f9; }
-        .topbar-right { display: flex; align-items: center; gap: 10px; font-size: 12px; color: #475569; }
-        .status-pill {
-            padding: 3px 9px; border-radius: 999px; font-weight: 600; font-size: 11px;
-            background: #dcfce7; color: #166534;
-        }
-        .status-pill.waking { background: #fef3c7; color: #92400e; }
+        @keyframes fadeInText { to { opacity: 1; } }
+        @keyframes fadeOut { to { opacity: 0; visibility: hidden; } }
 
-        .sidebar {
-            position: absolute; top: 0; left: -290px; width: 280px; height: 100%;
-            background: #0f172a; color: #f8fafc; z-index: 30;
-            transition: left 0.22s ease; display: flex; flex-direction: column;
-            box-shadow: 6px 0 24px rgba(0, 0, 0, 0.35);
-        }
-        .sidebar.open { left: 0; }
-        .sidebar-head {
-            height: 52px; padding: 0 14px; border-bottom: 1px solid #1e293b;
-            display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 13px;
-        }
-        .new-page-btn {
-            margin: 12px; padding: 10px 12px; border-radius: 10px; border: none;
-            background: #2563eb; color: #fff; font-weight: 600; font-size: 13px; cursor: pointer;
-            text-align: left;
-        }
-        .new-page-btn:hover { background: #1d4ed8; }
-        .pages-label { padding: 4px 14px 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #94a3b8; }
-        #chat-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
-        .chat-item {
-            padding: 10px 12px; border-radius: 8px; margin-bottom: 4px;
-            cursor: pointer; font-size: 13px; color: #e2e8f0;
-            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-        }
-        .chat-item:hover { background: #1e293b; }
-        .chat-item.active { background: #1d4ed8; color: #fff; font-weight: 600; }
-
-        #chat-box {
-            flex: 1; overflow-y: auto; padding: 20px;
-            display: flex; flex-direction: column; gap: 12px;
-            background: #f8fafc;
-        }
-        .bubble {
-            max-width: 82%; padding: 11px 15px; border-radius: 14px;
-            font-size: 14.5px; line-height: 1.48; white-space: pre-wrap; word-break: break-word;
-        }
-        .bubble.ai {
-            align-self: flex-start; background: #e2e8f0; color: #0f172a;
-            border-bottom-left-radius: 4px;
-        }
-        .bubble.user {
-            align-self: flex-end; background: #1d4ed8; color: #ffffff;
-            border-bottom-right-radius: 4px;
-        }
-        .bubble.error {
-            align-self: flex-start; background: #fee2e2; color: #991b1b;
-            border: 1px solid #fecaca;
-        }
-        .msg-meta { margin-top: 8px; display: flex; gap: 8px; }
-        .mini-btn {
-            background: rgba(255,255,255,0.85); border: 1px solid #cbd5e1; color: #334155;
-            border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer; font-weight: 600;
+        .main-app { display: flex; flex-direction: column; width: 100%; max-width: 800px; height: 100dvh; background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(15px); -webkit-backdrop-filter: blur(15px); overflow: hidden; position: relative; border-radius: 0; }
+        
+        @media (min-width: 800px) {
+            body { padding: 20px; }
+            .main-app { height: 90vh; border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.5); box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
         }
 
-        .composer-dock {
-            background: #14171f; padding: 12px 14px;
-            display: flex; flex-direction: column; gap: 10px;
-            border-top: 1px solid #262c3a;
-        }
-        .toolbar-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-        .mode-select {
-            background: #222734; color: #f8fafc; border: 1px solid #343b4e;
-            border-radius: 8px; padding: 6px 10px; font-size: 12.5px; font-weight: 600; cursor: pointer;
-            outline: none;
-        }
-        .chip-btn {
-            background: #222734; color: #cbd5e1; border: 1px solid #343b4e;
-            border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 600;
-            cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
-        }
-        .chip-btn.active { background: #2563eb; color: #ffffff; border-color: #3b82f6; }
+        #sidebar { width: 280px; background: rgba(255, 255, 255, 0.98); border-right: 1px solid rgba(0,0,0,0.1); display: flex; flex-direction: column; position: absolute; height: 100%; z-index: 100; transform: translateX(-100%); transition: 0.3s ease; box-shadow: 2px 0 15px rgba(0,0,0,0.1); }
+        #sidebar.open { transform: translateX(0); }
+        #sidebar-overlay { display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100dvh; background: rgba(0,0,0,0.4); z-index: 99; }
+        #sidebar-overlay.active { display: block; }
+        
+        .sidebar-header { padding: 15px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; }
+        .sidebar-title { display: flex; align-items: center; gap: 10px; font-weight: bold; font-size: 16px; color: #000; }
+        .dog-icon { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
+        
+        #chat-list { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px; }
+        .chat-item { padding: 10px; border-radius: 6px; cursor: pointer; font-size: 13px; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .chat-item:hover { background: #e2e8f0; color: #000; }
+        
+        .header { background: transparent; color: #000000; padding: 15px 20px; font-size: 18px; font-weight: bold; display: flex; align-items: center; justify-content: space-between; border-bottom: none; }
+        .header-left { display: flex; align-items: center; gap: 15px; }
+        .menu-btn { background: none; border: none; color: #000; font-size: 24px; cursor: pointer; display: flex; align-items: center; padding: 0; }
+        .header-right { display: flex; align-items: center; gap: 12px; }
+        
+        .icon-btn-header { background: none; border: none; font-size: 22px; cursor: pointer; padding: 5px; display: flex; align-items: center; justify-content: center; color: #000; }
+        .icon-btn-header.off { opacity: 0.4; }
+        
+        #chat-box { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+        
+        .msg { max-width: 85%; padding: 12px 16px; border-radius: 18px; line-height: 1.5; font-size: 15px; white-space: pre-wrap; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+        .user-msg { background: #2563eb; color: white; align-self: flex-end; border-bottom-right-radius: 4px; }
+        .ai-msg { background: rgba(255, 255, 255, 0.95); color: #000000; align-self: flex-start; border-bottom-left-radius: 4px; border: 1px solid rgba(0,0,0,0.1); }
+        
+        .input-container { background: #1c1c1e; border-radius: 24px; padding: 10px 15px 15px 15px; margin: 15px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.2); }
+        
+        .input-top-row { display: flex; align-items: center; justify-content: space-between; }
+        .input-pills { display: flex; gap: 8px; }
+        
+        .pill-btn { background: #2c2c2e; color: #fff; border: none; border-radius: 20px; padding: 6px 12px; font-size: 14px; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: 0.2s; }
+        .pill-btn.active { background: #3b82f6; }
+        .pill-btn:active { background: #3a3a3c; }
+        
+        .input-right-icons { display: flex; gap: 10px; }
+        .icon-btn-input { background: none; border: none; color: #fff; font-size: 20px; cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; }
+        
+        .model-selector-pill { background: transparent; color: #a1a1aa; border: 1px solid #3f3f46; border-radius: 12px; padding: 4px 8px; font-size: 11px; outline: none; margin-bottom: 5px; }
+        
+        .input-bottom-row { display: flex; align-items: center; gap: 10px; }
+        input[type="text"] { flex: 1; background: transparent; border: none; color: #fff; font-size: 16px; outline: none; padding: 5px 0; }
+        input[type="text"]::placeholder { color: #71717a; }
+        
+        #modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100dvh; background: rgba(0,0,0,0.6); z-index: 1000; opacity: 0; transition: opacity 0.3s ease; }
+        #modal-overlay.active { display: block; opacity: 1; }
 
-        .input-row { display: flex; align-items: center; gap: 8px; }
-        #msg-input {
-            flex: 1; background: #1e2330; color: #f8fafc;
-            border: 1px solid #343b4e; border-radius: 10px;
-            padding: 11px 14px; font-size: 14px; outline: none;
+        #action-modal {
+            position: fixed; bottom: 0; left: 0; width: 100%; 
+            background: #1c1c1e; 
+            border-radius: 24px 24px 0 0;
+            z-index: 1001;
+            transform: translateY(100%);
+            transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+            padding: 10px 20px 30px 20px;
+            box-sizing: border-box;
+            display: flex; flex-direction: column;
         }
-        #msg-input:focus { border-color: #60a5fa; }
-        #msg-input::placeholder { color: #94a3b8; }
-        .send-btn {
-            background: #2563eb; color: #fff; border: none; border-radius: 10px;
-            padding: 11px 16px; font-size: 13px; font-weight: 700; cursor: pointer;
-        }
-        .send-btn:hover { background: #1d4ed8; }
-        .send-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-        input[type="file"] { display: none; }
+        #action-modal.open { transform: translateY(0); }
+
+        .modal-drag-handle { width: 40px; height: 5px; background: #555; border-radius: 10px; margin: 0 auto 20px auto; }
+        
+        .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        .grid-btn { background: #2c2c2e; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; border: none; color: white; transition: background 0.2s; }
+        .grid-btn:active { background: #3a3a3c; }
+        .grid-btn .icon { font-size: 28px; margin-bottom: 8px; }
+        .grid-btn span { font-size: 15px; font-weight: 500; }
+
+        .modal-list { display: flex; flex-direction: column; }
+        .list-item { display: flex; align-items: center; gap: 15px; padding: 15px 0; border-bottom: 1px solid #333; cursor: pointer; border: none; background: none; text-align: left; color: white; }
+        .list-item:last-child { border-bottom: none; }
+        .list-item .icon { font-size: 24px; width: 30px; text-align: center; }
+        .list-item-text { display: flex; flex-direction: column; }
+        .list-item-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+        .list-item-sub { font-size: 13px; color: #888; }
+
+        input[type="file"] { opacity: 0; width: 0.1px; height: 0.1px; position: absolute; z-index: -1; }
+        
+        .msg-actions { display: flex; gap: 8px; margin-top: 10px; }
+        .speak-btn { background: #f1f5f9; border: 1px solid #cbd5e1; color: #1e293b; padding: 6px 10px; border-radius: 8px; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; transition: 0.2s; }
+        .speak-btn:hover { background: #e2e8f0; }
     </style>
 </head>
 <body>
-<div class="backdrop-overlay">
-    <div class="window-card">
-        <div class="sidebar" id="sidebar">
-            <div class="sidebar-head">
-                <span>PAGES</span>
-                <button class="icon-btn" style="color:#cbd5e1" onclick="toggleSidebar()">✕</button>
-            </div>
-            <button class="new-page-btn" onclick="newPage()">+ New Page</button>
-            <div class="pages-label">Saved Conversations</div>
-            <div id="chat-list"><div class="chat-item">Loading...</div></div>
-        </div>
+    <div id="splash-screen">
+        <img src="/icon.png" class="splash-logo" alt="Churky">
+        <div class="splash-text">CHURKY INITIALIZING...</div>
+    </div>
 
-        <div class="topbar">
-            <div class="topbar-left">
-                <button class="icon-btn" title="Open Pages" onclick="toggleSidebar()">☰</button>
-                <img src="/dog_icon.png" alt="Churky" class="dog-avatar" onerror="this.style.display='none'">
-                <span>CHURKY</span>
+    <div id="sidebar-overlay" onclick="toggleSidebar()"></div>
+    <div id="modal-overlay" onclick="closeModal()"></div>
+
+    <div class="main-app" id="main-app">
+        <div id="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-title">
+                    <img src="/icon.png" class="dog-icon" alt="Churky"> CHURKY PAGES
+                </div>
+                <button onclick="toggleSidebar()" style="background: none; color: #000; padding: 5px; font-size: 18px;">✕</button>
             </div>
-            <div class="topbar-right">
-                <span id="page-label">Current Page</span>
-                <span id="health-pill" class="status-pill waking">Checking...</span>
-                <button class="icon-btn" title="New Page" onclick="newPage()">⊕</button>
+            <div id="chat-list"></div>
+        </div>
+        
+        <div class="header">
+            <div class="header-left">
+                <button class="menu-btn" onclick="toggleSidebar()">☰</button>
+                CHURKY
+            </div>
+            <div class="header-right">
+                <button id="auto-read-btn" class="icon-btn-header" onclick="toggleAutoRead()">🔊</button>
+                <button class="icon-btn-header" onclick="startNewChat()">⊕</button>
             </div>
         </div>
-
+        
         <div id="chat-box">
-            <div class="bubble ai">Welcome back, Fernando. I am ready.</div>
+            <div class="msg ai-msg" id="welcome-msg">Welcome back, Fernando. I am ready.</div>
         </div>
 
-        <div class="composer-dock">
-            <div class="toolbar-row">
-                <select id="mode-select" class="mode-select" title="Select Mode">
-                    <option value="genius" selected>Genius</option>
-                    <option value="fast">Fast</option>
-                    <option value="private">Private (Local)</option>
-                </select>
-                <button id="think-btn" class="chip-btn" onclick="toggleFlag('think')">✦ Think</button>
-                <button id="search-btn" class="chip-btn" onclick="toggleFlag('search')">🌐 Search</button>
-                <button class="chip-btn" title="Attach Image" onclick="document.getElementById('img-input').click()">📎 Image</button>
-                <button class="chip-btn" title="Attach Doc" onclick="document.getElementById('doc-input').click()">📄 Doc</button>
-                <input type="file" id="img-input" accept="image/*" onchange="handleImage()">
-                <input type="file" id="doc-input" accept=".pdf,.docx,.txt" onchange="handleDoc()">
+        <div class="input-container">
+            <div class="input-top-row">
+                <div class="input-pills">
+                    <select id="model-selector" class="model-selector-pill">
+                        <option value="openrouter/free">Genius</option>
+                        <option value="openai/gpt-oss-120b">Fast</option>
+                        <option value="ollama/qwen2.5:3b">Private (Local)</option>
+                    </select>
+                    <button class="pill-btn" id="think-btn" onclick="toggleWebMode()">✨ Think</button>
+                    <button class="pill-btn" onclick="triggerTool('Image')">🌐 Search</button>
+                </div>
+                <div class="input-right-icons">
+                    <button class="icon-btn-input" onclick="openModal()">⊕</button>
+                    <button class="icon-btn-input" id="mic-btn" onclick="toggleRecording()">🎤</button>
+                </div>
             </div>
-            <div class="input-row">
-                <input type="text" id="msg-input" placeholder="Type a message or hold to speak..." onkeydown="if(event.key==='Enter') sendMessage()">
-                <button id="send-btn" class="send-btn" onclick="sendMessage()">Send</button>
+            
+            <div class="input-bottom-row">
+                <input type="file" id="img-input" accept="image/*" onchange="handleImage()">
+                <input type="file" id="camera-input" accept="image/*" capture="environment" onchange="handleImage()">
+                <input type="file" id="doc-input" accept=".pdf,.docx,.txt" onchange="handleDoc()">
+                <input type="text" id="msg-input" placeholder="Type a message or hold to speak..." onkeypress="if(event.key === 'Enter') sendMessage()">
             </div>
         </div>
     </div>
-</div>
 
-<script>
-    let currentChatId = null;
-    let attachedImageBase64 = null;
-    let thinkEnabled = false;
-    let searchEnabled = false;
-    let isSending = false;
+    <div id="action-modal">
+        <div class="modal-drag-handle"></div>
+        
+        <div class="modal-grid">
+            <button class="grid-btn" onclick="document.getElementById('img-input').click(); closeModal();">
+                <span class="icon">🖼️</span><span>Photos</span>
+            </button>
+            <button class="grid-btn" onclick="document.getElementById('camera-input').click(); closeModal();">
+                <span class="icon">📷</span><span>Camera</span>
+            </button>
+        </div>
 
-    const chatBox = document.getElementById('chat-box');
-    const msgInput = document.getElementById('msg-input');
-    const sendBtn = document.getElementById('send-btn');
-    const sidebar = document.getElementById('sidebar');
-    const chatList = document.getElementById('chat-list');
-    const modeSelect = document.getElementById('mode-select');
-    const healthPill = document.getElementById('health-pill');
-    const pageLabel = document.getElementById('page-label');
+        <div class="modal-list">
+            <button class="list-item" onclick="triggerTool('Image'); closeModal();">
+                <span class="icon">🎨</span>
+                <div class="list-item-text">
+                    <span class="list-item-title">Create images</span>
+                    <span class="list-item-sub">Visualize and edit (Flux)</span>
+                </div>
+            </button>
+            <button class="list-item" onclick="triggerTool('Web'); closeModal();">
+                <span class="icon">🌐</span>
+                <div class="list-item-text">
+                    <span class="list-item-title">Deep research</span>
+                    <span class="list-item-sub">Get live web results</span>
+                </div>
+            </button>
+            <button class="list-item" onclick="triggerTool('Code'); closeModal();">
+                <span class="icon">💻</span>
+                <div class="list-item-text">
+                    <span class="list-item-title">Canvas</span>
+                    <span class="list-item-sub">Code, write, or make slides</span>
+                </div>
+            </button>
+            <button class="list-item" onclick="triggerTool('Fix'); closeModal();">
+                <span class="icon">🔧</span>
+                <div class="list-item-text">
+                    <span class="list-item-title">Guided learning</span>
+                    <span class="list-item-sub">Fix bugs step-by-step</span>
+                </div>
+            </button>
+            <button class="list-item" onclick="document.getElementById('doc-input').click(); closeModal();">
+                <span class="icon">📄</span>
+                <div class="list-item-text">
+                    <span class="list-item-title">More uploads</span>
+                    <span class="list-item-sub">Files, Notebooks, and more</span>
+                </div>
+            </button>
+        </div>
+    </div>
 
-    function toggleFlag(flag) {
-        if (flag === 'think') {
-            thinkEnabled = !thinkEnabled;
-            document.getElementById('think-btn').classList.toggle('active', thinkEnabled);
-        } else {
-            searchEnabled = !searchEnabled;
-            document.getElementById('search-btn').classList.toggle('active', searchEnabled);
+    <script>
+        if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js'); }
+        
+        setTimeout(() => {
+            const splash = document.getElementById('splash-screen');
+            if (splash) splash.remove();
+        }, 3000);
+
+        let currentChatId = null, imgBase64 = null, mediaRecorder, audioChunks = [], isRecording = false;
+        let availableVoices = [], autoRead = true, audioUnlocked = false; 
+        let webMode = false;
+        
+        const chatBox = document.getElementById('chat-box'), input = document.getElementById('msg-input'), micBtn = document.getElementById('mic-btn'), sidebar = document.getElementById('sidebar'), overlay = document.getElementById('sidebar-overlay'), chatList = document.getElementById('chat-list'), modelSelector = document.getElementById('model-selector'), autoReadBtn = document.getElementById('auto-read-btn'), thinkBtn = document.getElementById('think-btn');
+        const actionModal = document.getElementById('action-modal'), modalOverlay = document.getElementById('modal-overlay');
+
+        document.getElementById('main-app').addEventListener('click', () => {
+            if (!audioUnlocked) {
+                audioUnlocked = true;
+                const welcomeText = document.getElementById('welcome-msg').innerText;
+                if (autoRead) speakText(welcomeText);
+            }
+        }, { once: true });
+
+        function openModal() { actionModal.classList.add('open'); modalOverlay.classList.add('active'); }
+        function closeModal() { actionModal.classList.remove('open'); modalOverlay.classList.remove('active'); }
+
+        function toggleAutoRead() {
+            autoRead = !autoRead;
+            if (autoRead) { autoReadBtn.classList.remove('off'); autoReadBtn.innerText = '🔊'; } 
+            else { autoReadBtn.classList.add('off'); autoReadBtn.innerText = '🔇'; window.speechSynthesis.cancel(); }
         }
-    }
 
-    function toggleSidebar() {
-        sidebar.classList.toggle('open');
-        if (sidebar.classList.contains('open')) {
-            loadPages();
-        }
-    }
-
-    function newPage() {
-        currentChatId = null;
-        attachedImageBase64 = null;
-        pageLabel.innerText = 'New Page';
-        chatBox.innerHTML = '<div class="bubble ai">Welcome back, Fernando. I am ready.</div>';
-        sidebar.classList.remove('open');
-        loadPages();
-    }
-
-    function handleImage() {
-        const file = document.getElementById('img-input').files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = e => {
-            attachedImageBase64 = e.target.result.split(',')[1];
-            appendBubble('[Image Attached] ' + file.name, 'user');
-        };
-        reader.readAsDataURL(file);
-    }
-
-    async function handleDoc() {
-        const file = document.getElementById('doc-input').files[0];
-        if (!file) return;
-        const formData = new FormData();
-        formData.append('file', file);
-        const statusBubble = appendBubble('Reading document...', 'ai');
-        try {
-            const res = await fetch('/upload_doc', { method: 'POST', body: formData });
-            const data = await res.json();
-            statusBubble.remove();
-            if (res.ok && data.text) {
-                msgInput.value = 'Analyze this document: ' + data.text.slice(0, 6000);
-                msgInput.focus();
+        function toggleWebMode() {
+            webMode = !webMode;
+            if (webMode) {
+                thinkBtn.classList.add('active');
+                input.placeholder = "Search the web...";
             } else {
-                appendBubble('Document error: ' + (data.detail || 'Could not read file'), 'error');
+                thinkBtn.classList.remove('active');
+                input.placeholder = "Type a message...";
             }
-        } catch (err) {
-            statusBubble.remove();
-            appendBubble('Document upload failed.', 'error');
-        }
-        document.getElementById('doc-input').value = '';
-    }
-
-    function speakText(text) {
-        if ('speechSynthesis' in window) {
-            window.speechSynthesis.cancel();
-            const utter = new SpeechSynthesisUtterance(text);
-            utter.rate = 1.0;
-            window.speechSynthesis.speak(utter);
-        }
-    }
-
-    function appendBubble(text, kind) {
-        const div = document.createElement('div');
-        div.className = 'bubble ' + kind;
-        div.innerText = text;
-
-        if (kind === 'ai') {
-            const meta = document.createElement('div');
-            meta.className = 'msg-meta';
-            const copyBtn = document.createElement('button');
-            copyBtn.className = 'mini-btn';
-            copyBtn.innerText = 'Copy';
-            copyBtn.onclick = () => {
-                navigator.clipboard.writeText(text).then(() => {
-                    copyBtn.innerText = 'Copied';
-                    setTimeout(() => copyBtn.innerText = 'Copy', 1500);
-                });
-            };
-            const speakBtn = document.createElement('button');
-            speakBtn.className = 'mini-btn';
-            speakBtn.innerText = 'Listen';
-            speakBtn.onclick = () => speakText(text);
-            meta.appendChild(copyBtn);
-            meta.appendChild(speakBtn);
-            div.appendChild(meta);
+            input.focus();
         }
 
-        chatBox.appendChild(div);
-        chatBox.scrollTop = chatBox.scrollHeight;
-        return div;
-    }
-
-    async function loadPages() {
-        try {
-            const res = await fetch('/chats');
-            const items = await res.json();
-            chatList.innerHTML = '';
-            if (!Array.isArray(items) || items.length === 0) {
-                chatList.innerHTML = '<div class="chat-item">No saved pages yet.</div>';
-                return;
+        function toggleSidebar() { sidebar.classList.toggle('open'); overlay.classList.toggle('active'); if (sidebar.classList.contains('open')) loadChats(); }
+        
+        function startNewChat() { 
+            sidebar.classList.remove('open'); 
+            overlay.classList.remove('active'); 
+            currentChatId = null; 
+            imgBase64 = null; 
+            chatBox.innerHTML = '<div class="msg ai-msg" id="welcome-msg">New session started.</div>'; 
+            input.value = ''; 
+            input.disabled = false;
+            setTimeout(() => { input.focus(); }, 100);
+            if (autoRead && audioUnlocked) speakText("New session started."); 
+        }
+        
+        function triggerTool(tool) { 
+            if (tool === 'Image') { 
+                input.value = "/image a highly detailed, photorealistic, 8k resolution photograph of "; 
+                input.focus(); 
+            } else if (tool === 'Code') { 
+                input.value = "Write a complete, working script for the following request: "; 
+                input.focus(); 
+            } else if (tool === 'Fix') { 
+                input.value = "Find the bugs in this code and provide the corrected version:\n\n"; 
+                input.focus(); 
+            } else if (tool === 'Web') {
+                webMode = true;
+                thinkBtn.classList.add('active');
+                input.placeholder = "Search the web...";
+                input.focus();
+                addMsg("Web search mode activated for the next message.", "ai-msg", false);
             }
-            items.forEach(item => {
-                const div = document.createElement('div');
-                div.className = 'chat-item' + (item.id === currentChatId ? ' active' : '');
-                div.innerText = item.name || 'Saved Page';
-                div.onclick = () => openPage(item.id, item.name);
-                chatList.appendChild(div);
+        }
+        
+        function loadVoices() { 
+            availableVoices = window.speechSynthesis.getVoices(); 
+            if (availableVoices.length === 0) setTimeout(loadVoices, 100);
+        }
+        if (typeof window !== 'undefined' && window.speechSynthesis) { 
+            window.speechSynthesis.onvoiceschanged = loadVoices; 
+            loadVoices(); 
+        }
+
+        function speakText(text) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(text);
+                
+                let maleVoice = availableVoices.find(v => 
+                    (v.name.includes('Aaron') || v.name.includes('Daniel') || v.name.includes('Alex')) && 
+                    (v.name.includes('Premium') || v.name.includes('Enhanced'))
+                );
+
+                if (!maleVoice) {
+                    maleVoice = availableVoices.find(v => 
+                        v.name.includes('Aaron') || v.name.includes('Daniel') || v.name.includes('Alex') || 
+                        v.name.includes('David') || v.name.includes('Mark') || v.name.includes('George')
+                    );
+                }
+                
+                if (maleVoice) {
+                    utterance.voice = maleVoice;
+                } else {
+                    utterance.pitch = 0.7;
+                }
+                
+                utterance.rate = 1.0; 
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        function copyText(text, btnElement) {
+            navigator.clipboard.writeText(text).then(() => {
+                const originalText = btnElement.innerHTML;
+                btnElement.innerHTML = '✅ Copied!';
+                setTimeout(() => { btnElement.innerHTML = originalText; }, 2000);
+            }).catch(err => {
+                console.error('Failed to copy: ', err);
             });
-        } catch (err) {
-            chatList.innerHTML = '<div class="chat-item">Could not load pages.</div>';
         }
-    }
 
-    async function openPage(id, name) {
-        currentChatId = id;
-        pageLabel.innerText = name || 'Saved Page';
-        sidebar.classList.remove('open');
-        chatBox.innerHTML = '<div class="bubble ai">Loading page...</div>';
-        try {
-            const res = await fetch('/chats/' + encodeURIComponent(id));
-            const msgs = await res.json();
-            chatBox.innerHTML = '';
-            if (!Array.isArray(msgs) || msgs.length === 0) {
-                appendBubble('No messages stored on this page yet.', 'ai');
-                return;
+        async function loadChats() {
+            try {
+                const res = await fetch('/chats'); if (!res.ok) throw new Error("Server Error");
+                const chats = await res.json(); chatList.innerHTML = '';
+                if (!chats.length) chatList.innerHTML = '<div style="text-align:center; color:#94a3b8; font-size:12px; margin-top:20px;">No history yet.</div>';
+                chats.forEach(chat => { const div = document.createElement('div'); div.className = 'chat-item'; div.innerText = chat.name; div.onclick = () => loadChat(chat.id); chatList.appendChild(div); });
+            } catch(e) { chatList.innerHTML = '<div style="color:red; font-size:12px;">Error: ' + e.message + '</div>'; }
+        }
+        
+        async function loadChat(chatId) {
+            currentChatId = chatId; toggleSidebar(); chatBox.innerHTML = '<div class="msg ai-msg">Loading...</div>';
+            try {
+                const res = await fetch(`/chats/${chatId}`); const history = await res.json(); chatBox.innerHTML = '';
+                history.forEach(msg => { if (msg.role === 'user') addMsg(Array.isArray(msg.content) ? msg.content.find(c=>c.type==='text')?.text : msg.content, 'user-msg', false); else if (msg.role === 'assistant') addMsg(msg.content, 'ai-msg', false); });
+                chatBox.scrollTop = chatBox.scrollHeight;
+            } catch(e) { chatBox.innerHTML = '<div class="msg ai-msg">Failed to load.</div>'; }
+        }
+        
+        function addMsg(text, type, readAloud = true) {
+            const div = document.createElement('div'); div.className = `msg ${type}`;
+            
+            let cleanText = text;
+            if (type === 'ai-msg') {
+                cleanText = cleanText.replace(/\*\*/g, ''); 
+                cleanText = cleanText.replace(/---/g, '');  
+                cleanText = cleanText.replace(/__/g, '');   
+                cleanText = cleanText.replace(/^#+\s/gm, ''); 
             }
-            msgs.forEach(m => {
-                appendBubble(m.content || '', m.role === 'user' ? 'user' : 'ai');
-            });
-            loadPages();
-        } catch (err) {
-            chatBox.innerHTML = '';
-            appendBubble('Failed to load saved messages.', 'error');
-        }
-    }
+            
+            const textNode = document.createElement('span'); textNode.innerText = cleanText; div.appendChild(textNode);
+            
+            if (type === 'ai-msg') {
+                const btnContainer = document.createElement('div');
+                btnContainer.className = 'msg-actions';
 
-    async function sendMessage() {
-        if (isSending) return;
-        const text = msgInput.value.trim();
-        if (!text && !attachedImageBase64) return;
+                const listenBtn = document.createElement('button'); 
+                listenBtn.className = 'speak-btn'; 
+                listenBtn.innerHTML = '🔊 Listen';
+                listenBtn.onclick = () => { if (window.speechSynthesis.speaking) window.speechSynthesis.cancel(); else speakText(cleanText); }; 
+                btnContainer.appendChild(listenBtn);
 
-        isSending = true;
-        sendBtn.disabled = true;
-        msgInput.value = '';
+                const copyBtn = document.createElement('button');
+                copyBtn.className = 'speak-btn';
+                copyBtn.innerHTML = '📋 Copy';
+                copyBtn.onclick = () => copyText(cleanText, copyBtn);
+                btnContainer.appendChild(copyBtn);
 
-        if (!attachedImageBase64) {
-            appendBubble(text, 'user');
-        }
-        const pendingBubble = appendBubble('Thinking...', 'ai');
-
-        try {
-            const res = await fetch('/chat', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    message: text || 'Analyze this image',
-                    chat_id: currentChatId,
-                    image_base64: attachedImageBase64,
-                    model: modeSelect.value,
-                    think: thinkEnabled,
-                    search: searchEnabled
-                })
-            });
-            const data = await res.json();
-            pendingBubble.remove();
-            attachedImageBase64 = null;
-            document.getElementById('img-input').value = '';
-
-            if (res.ok && data.reply) {
-                currentChatId = data.chat_id;
-                appendBubble(data.reply, 'ai');
-                loadPages();
-            } else {
-                appendBubble(data.detail || 'API key error: update your keys in Render -> Environment.', 'error');
+                div.appendChild(btnContainer);
+                
+                if (autoRead && readAloud && audioUnlocked) speakText(cleanText);
             }
-        } catch (err) {
-            pendingBubble.remove();
-            attachedImageBase64 = null;
-            document.getElementById('img-input').value = '';
-            appendBubble('Connection error contacting Churky server.', 'error');
-        } finally {
-            isSending = false;
-            sendBtn.disabled = false;
+            chatBox.appendChild(div); chatBox.scrollTop = chatBox.scrollHeight;
         }
-    }
 
-    async function checkHealth() {
-        try {
-            const res = await fetch('/health');
-            const info = await res.json();
-            const keys = info.keys_present || {};
-            const anyKey = keys.GEMINI_API_KEY || keys.GROQ_API_KEY || keys.OPENROUTER_API_KEY || keys.DEEPSEEK_API_KEY;
-            if (anyKey) {
-                healthPill.className = 'status-pill';
-                healthPill.innerText = 'Online';
-            } else {
-                healthPill.className = 'status-pill waking';
-                healthPill.innerText = 'Add API Keys';
+        async function toggleRecording() {
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            if (isRecording) { mediaRecorder.stop(); isRecording = false; micBtn.style.color = '#fff'; return; }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true }); mediaRecorder = new MediaRecorder(stream); audioChunks = [];
+                mediaRecorder.ondataavailable = event => audioChunks.push(event.data);
+                mediaRecorder.onstop = async () => {
+                    const audioBlob = new Blob(audioChunks, { type: 'audio/webm' }); const formData = new FormData(); formData.append("audio", audioBlob, "voice.webm");
+                    addMsg("Transcribing audio...", "ai-msg", false);
+                    try {
+                        const res = await fetch('/transcribe', { method: 'POST', body: formData }); const data = await res.json();
+                        if (res.ok) { document.querySelectorAll('.ai-msg').forEach(el => { if(el.innerText.includes("Transcribing audio...")) el.remove(); }); input.value = data.text; } 
+                    } catch(e) { addMsg("Voice error.", "ai-msg", false); }
+                };
+                mediaRecorder.start(); isRecording = true; micBtn.style.color = 'red';
+            } catch (err) { addMsg("Microphone access denied.", "ai-msg", false); }
+        }
+        
+        function handleImage() { 
+            const file = document.getElementById('img-input').files[0] || document.getElementById('camera-input').files[0]; 
+            if (!file) return; 
+            const reader = new FileReader(); 
+            reader.onload = function(e) { 
+                imgBase64 = e.target.result.split(',')[1]; 
+                addMsg("[Image Attached]", "ai-msg", false); 
+            }; 
+            reader.readAsDataURL(file); 
+        }
+        
+        async function handleDoc() {
+            const file = document.getElementById('doc-input').files[0]; if (!file) return;
+            const formData = new FormData(); formData.append("file", file); addMsg("Reading document...", "ai-msg", false);
+            try { const res = await fetch('/upload_doc', { method: 'POST', body: formData }); const data = await res.json(); if (res.ok) input.value = "Analyze this document: " + data.text; } catch(e) {}
+        }
+
+        async function sendMessage() {
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            const text = input.value.trim(); if (!text && !imgBase64) return; input.value = '';
+            
+            const selectedModel = modelSelector.value;
+            const originalText = text; 
+            addMsg(text + (imgBase64 ? " [Image]" : ""), 'user-msg', false); 
+            input.disabled = true;
+            
+            const thinkingId = "thinking-" + Date.now();
+            const thinkingDiv = document.createElement('div'); thinkingDiv.className = 'msg ai-msg'; thinkingDiv.id = thinkingId; thinkingDiv.innerText = webMode ? 'Searching the web...' : 'Churky is thinking...'; chatBox.appendChild(thinkingDiv); chatBox.scrollTop = chatBox.scrollHeight;
+
+            try {
+                let finalMessage = text;
+
+                if (webMode && text) {
+                    try {
+                        const searchRes = await fetch('/web_search?query=' + encodeURIComponent(text));
+                        const searchData = await searchRes.json();
+                        finalMessage = `[WEB SEARCH RESULTS]:\n${searchData.context}\n\n[USER QUESTION]: ${text}\n\nInstructions: Answer the user's question accurately using the web search results above. Do not mention the search results, just give a natural answer.`;
+                        document.getElementById(thinkingId).innerText = 'Churky is reading results...';
+                    } catch(e) { console.error("Search failed", e); }
+                    webMode = false;
+                    thinkBtn.classList.remove('active');
+                    input.placeholder = "Type a message...";
+                }
+
+                if (text.toLowerCase().startsWith("/image") || text.toLowerCase().includes("generate an image")) {
+                    let promptText = text.replace(/\/image/gi, '').replace(/generate an image/gi, '').trim();
+                    const res = await fetch('/edit_image?prompt=' + encodeURIComponent(promptText), { method: 'POST' });
+                    const data = await res.json(); document.getElementById(thinkingId).remove();
+                    if (res.ok) {
+                        const imgDiv = document.createElement('div'); imgDiv.className = 'msg ai-msg'; imgDiv.innerHTML = `<p>Here is the realistic image:</p><img src="${data.url}" style="width:100%; border-radius:10px; margin-top:10px;">`; chatBox.appendChild(imgDiv); chatBox.scrollTop = chatBox.scrollHeight;
+                        if (autoRead && audioUnlocked) speakText("Here is your image.");
+                    } else addMsg("Error: " + data.detail, 'ai-msg', false);
+                } else {
+                    const res = await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: finalMessage, original_message: originalText, chat_id: currentChatId, image_base64: imgBase64, model: selectedModel }) });
+                    if (!res.ok) { const errorData = await res.json(); throw new Error(errorData.detail || "Server Error"); }
+                    const data = await res.json(); document.getElementById(thinkingId).remove(); addMsg(data.reply, 'ai-msg', true); if(data.chat_id) currentChatId = data.chat_id; 
+                }
+            } catch (e) { 
+                const thinkEl = document.getElementById(thinkingId); if (thinkEl) thinkEl.remove(); 
+                addMsg("CRASH LOG: " + e.message, 'ai-msg', false); 
             }
-        } catch (err) {
-            healthPill.className = 'status-pill waking';
-            healthPill.innerText = 'Waking Up';
+            imgBase64 = null; document.getElementById('img-input').value = ''; document.getElementById('camera-input').value = ''; input.disabled = false; input.focus();
         }
-    }
-
-    window.addEventListener('DOMContentLoaded', () => {
-        checkHealth();
-        loadPages();
-    });
-</script>
+    </script>
 </body>
 </html>
     """
 
-
 if __name__ == "__main__":
-    import uvicorn
+    print("Starting Churky Co-Pilot...")
     port = int(os.environ.get("PORT", 8002))
     uvicorn.run(app, host="0.0.0.0", port=port)
