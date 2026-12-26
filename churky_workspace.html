@@ -1,1239 +1,990 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Churky — Private AI Workspace</title>
-  <!-- Load Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Load Google Fonts: Inter & JetBrains Mono -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-            mono: ['JetBrains Mono', 'monospace'],
-          },
-          colors: {
-            obsidian: '#0B0D10',
-            surface: '#13171D',
-            surfaceHover: '#1A2029',
-            borderSubtle: 'rgba(255, 255, 255, 0.07)',
-            amberGold: '#F59E0B',
-            electricTeal: '#14B8A6',
-          }
-        }
-      }
-    }
-  </script>
+  <title>Churky Workspace</title>
+  <link rel="icon" type="image/png" href="/icon.png" />
   <style>
-    * { box-sizing: border-box; }
+    :root {
+      --bg-main: #09090b;
+      --bg-panel: #111318;
+      --bg-card: #161922;
+      --text-main: #f4f4f5;
+      --text-muted: #9ca3af;
+      --accent-green: #4ade80;
+      --accent-green-dark: #16a34a;
+      --accent-amber: #f59e0b;
+      --border: rgba(74, 222, 128, 0.16);
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      background-color: #0B0D10;
-      color: #E5E7EB;
-      font-family: 'Inter', sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, rgba(74, 222, 128, 0.08), transparent 45%), var(--bg-main);
+      color: var(--text-main);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+    }
+
+    /* ===== DOG SPLASH ANIMATION ===== */
+    #dog-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: radial-gradient(circle at center, #111827 0%, #09090b 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.5s ease, visibility 0.5s ease;
+    }
+    #dog-splash.hide {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .splash-dog {
+      width: 96px;
+      height: 96px;
+      object-fit: contain;
+      border-radius: 50%;
+      animation: dogDash 1.4s ease-in-out forwards;
+      filter: drop-shadow(0 0 20px rgba(74, 222, 128, 0.55));
+    }
+    .splash-title {
+      color: var(--accent-green);
+      font-size: 1.1rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      margin-top: 14px;
+      text-transform: uppercase;
+    }
+    @keyframes dogDash {
+      0%   { transform: translateX(-100vw) rotate(-10deg); opacity: 0; }
+      30%  { opacity: 1; }
+      55%  { transform: translateX(12vw) rotate(6deg); }
+      80%  { transform: translateX(-4vw) rotate(-2deg); }
+      100% { transform: translateX(0) rotate(0deg); }
+    }
+
+    /* ===== LOCK SCREEN ===== */
+    #lock-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 9000;
+      background: rgba(9, 9, 11, 0.96);
+      backdrop-filter: blur(16px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #lock-screen.hidden { display: none; }
+    .lock-card {
+      width: 92%;
+      max-width: 390px;
+      background: var(--bg-panel);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 16px;
+      padding: 28px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+    }
+    .lock-badge {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 14px;
+      border-radius: 14px;
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+    }
+    .lock-card h2 { font-size: 1.35rem; margin-bottom: 6px; }
+    .lock-card p { font-size: 0.88rem; color: var(--text-muted); margin-bottom: 18px; }
+    .lock-input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: #09090b;
+      color: var(--text-main);
+      font-size: 0.95rem;
+      margin-bottom: 10px;
+      outline: none;
+    }
+    .lock-input:focus { border-color: var(--accent-amber); }
+    .lock-error {
+      color: var(--danger);
+      font-size: 0.82rem;
+      min-height: 18px;
+      margin-bottom: 10px;
+    }
+    .lock-btn {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #111;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+
+    /* ===== LAYOUT ===== */
+    .sidebar {
+      width: 260px;
+      background: rgba(17, 19, 24, 0.94);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 14px;
+      flex-shrink: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 6px 14px;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      margin-bottom: 12px;
+    }
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid var(--accent-green);
+    }
+    .brand-title { font-weight: 700; font-size: 1rem; color: var(--accent-green); }
+    .brand-sub { font-size: 0.72rem; color: var(--text-muted); }
+
+    .btn-primary {
+      width: 100%;
+      padding: 10px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #4ade80, #22c55e);
+      color: #052e16;
+      font-weight: 700;
+      cursor: pointer;
+      margin-bottom: 12px;
+      box-shadow: 0 0 12px rgba(74, 222, 128, 0.25);
+    }
+
+    .mode-switch {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .mode-btn {
+      text-align: left;
+      padding: 9px 11px;
+      border-radius: 9px;
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.08);
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .mode-btn.active {
+      background: rgba(74, 222, 128, 0.12);
+      border-color: var(--accent-green);
+      color: var(--accent-green);
+    }
+
+    .chat-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .chat-item {
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.83rem;
+      color: var(--text-muted);
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .chat-item:hover, .chat-item.active {
+      background: rgba(255,255,255,0.06);
+      color: var(--text-main);
+    }
+
+    .sidebar-footer {
+      border-top: 1px solid rgba(255,255,255,0.06);
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .util-btn {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.09);
+      background: var(--bg-card);
+      color: var(--text-main);
+      font-size: 0.8rem;
+      cursor: pointer;
+      text-align: left;
+    }
+    .util-btn:hover { border-color: var(--accent-green); }
+
+    /* ===== MAIN AREA ===== */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .top-bar {
+      height: 56px;
+      background: rgba(17, 19, 24, 0.9);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      gap: 10px;
+    }
+    .status-pill {
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(74, 222, 128, 0.12);
+      color: var(--accent-green);
+      border: 1px solid rgba(74, 222, 128, 0.35);
+      font-weight: 600;
+    }
+    .model-select {
+      background: var(--bg-card);
+      color: var(--text-main);
+      border: 1px solid rgba(255,255,255,0.14);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      outline: none;
+    }
+
+    .workspace-split {
+      flex: 1;
+      display: flex;
       overflow: hidden;
     }
-    /* Custom subtle scrollbars */
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 999px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.22); }
+    .chat-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .msg {
+      max-width: 860px;
+      padding: 13px 16px;
+      border-radius: 12px;
+      line-height: 1.55;
+      font-size: 0.92rem;
+      word-wrap: break-word;
+    }
+    .msg-user {
+      align-self: flex-end;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(245, 158, 11, 0.08));
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+    .msg-ai {
+      align-self: flex-start;
+      background: rgba(255, 255, 255, 0.03);
+      border-left: 3px solid var(--accent-green);
+      width: 100%;
+    }
+    .msg-meta {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .msg-copy-btn {
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.14);
+      color: var(--text-muted);
+      font-size: 0.7rem;
+      padding: 2px 7px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .msg-copy-btn:hover { color: var(--accent-green); border-color: var(--accent-green); }
 
-    /* Frosted glass surface */
-    .glass-panel {
-      background: rgba(19, 23, 29, 0.82);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
+    /* ===== CODE BLOCK WITH COPY BUTTON ===== */
+    .code-card {
+      margin: 10px 0;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid rgba(74, 222, 128, 0.25);
+      background: #0a0c10;
+    }
+    .code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px;
+      background: #141821;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+    .code-actions { display: flex; gap: 6px; }
+    .code-btn {
+      background: rgba(74, 222, 128, 0.12);
+      color: var(--accent-green);
+      border: 1px solid rgba(74, 222, 128, 0.35);
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .code-btn:hover { background: var(--accent-green); color: #052e16; }
+    pre {
+      padding: 12px;
+      overflow-x: auto;
+      font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
+      font-size: 0.84rem;
+      line-height: 1.45;
+      color: #e2e8f0;
     }
 
-    /* Glowing emerald dot animation */
-    @keyframes pulse-emerald {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
-      50% { box-shadow: 0 0 0 5px rgba(16, 185, 129, 0); }
+    /* ===== ATTACHMENTS PREVIEW ===== */
+    .attach-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 0 18px 8px;
     }
-    .emerald-dot {
-      animation: pulse-emerald 2.2s infinite;
+    .attach-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-card);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
     }
-
-    /* Message fade-in */
-    @keyframes msgIn {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    .msg-animate { animation: msgIn 0.28s ease-out forwards; }
-
-    /* Smooth sidebar transition on mobile */
-    .sidebar-drawer {
-      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.25s ease;
-    }
-
-    /* Engine active glow */
-    .engine-core-active {
-      background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(245, 158, 11, 0.04));
-      border-color: rgba(245, 158, 11, 0.45);
-      color: #FCD34D;
-    }
-    .engine-code-active {
-      background: linear-gradient(135deg, rgba(20, 184, 166, 0.16), rgba(20, 184, 166, 0.04));
-      border-color: rgba(20, 184, 166, 0.45);
-      color: #5EEAD4;
+    .attach-chip button {
+      background: none;
+      border: none;
+      color: var(--danger);
+      cursor: pointer;
+      font-weight: bold;
     }
 
-    /* Subtle ambient background glow */
-    .ambient-glow {
-      background:
-        radial-gradient(600px circle at 15% 10%, rgba(245, 158, 11, 0.06), transparent 45%),
-        radial-gradient(600px circle at 85% 90%, rgba(20, 184, 166, 0.06), transparent 45%);
+    /* ===== COMPOSER ===== */
+    .composer {
+      background: rgba(17, 19, 24, 0.94);
+      border-top: 1px solid var(--border);
+      padding: 12px 18px;
+    }
+    .composer-tools {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .tool-btn {
+      background: var(--bg-card);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: var(--text-muted);
+      padding: 4px 10px;
+      border-radius: 7px;
+      font-size: 0.76rem;
+      cursor: pointer;
+    }
+    .tool-btn.active {
+      border-color: var(--accent-green);
+      color: var(--accent-green);
+      background: rgba(74, 222, 128, 0.12);
+    }
+    .composer-row {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+    #prompt-input {
+      flex: 1;
+      background: #09090b;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 10px;
+      padding: 11px 13px;
+      color: var(--text-main);
+      font-size: 0.92rem;
+      resize: none;
+      max-height: 160px;
+      min-height: 44px;
+      outline: none;
+      font-family: inherit;
+    }
+    #prompt-input:focus { border-color: var(--accent-green); }
+    .send-btn {
+      padding: 11px 18px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #4ade80, #22c55e);
+      color: #052e16;
+      font-weight: 700;
+      cursor: pointer;
+      height: 44px;
     }
 
-    /* Typing dots */
-    @keyframes bounceDot {
-      0%, 80%, 100% { transform: scale(0.7); opacity: 0.4; }
-      40% { transform: scale(1); opacity: 1; }
+    /* ===== CANVAS SPLIT PANEL ===== */
+    .canvas-pane {
+      width: 46%;
+      border-left: 1px solid var(--border);
+      background: #0d1016;
+      display: none;
+      flex-direction: column;
     }
-    .typing-dot {
-      animation: bounceDot 1.2s infinite ease-in-out;
+    .canvas-pane.open { display: flex; }
+    .canvas-header {
+      height: 46px;
+      padding: 0 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.82rem;
     }
-    .typing-dot:nth-child(2) { animation-delay: 0.15s; }
-    .typing-dot:nth-child(3) { animation-delay: 0.3s; }
+    .canvas-frame {
+      flex: 1;
+      width: 100%;
+      border: none;
+      background: #ffffff;
+    }
+    .canvas-code {
+      flex: 1;
+      width: 100%;
+      background: #090b10;
+      color: #e2e8f0;
+      border: none;
+      padding: 12px;
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-size: 0.82rem;
+      resize: none;
+      outline: none;
+      display: none;
+    }
+
+    /* ===== MEMORY MODAL ===== */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.72);
+      z-index: 8000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      width: 92%;
+      max-width: 680px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal textarea {
+      width: 100%;
+      height: 240px;
+      background: #09090b;
+      color: var(--text-main);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: monospace;
+      font-size: 0.85rem;
+    }
+
+    @media (max-width: 860px) {
+      .sidebar { display: none; }
+      .canvas-pane { width: 100%; position: fixed; inset: 0; z-index: 7000; }
+    }
   </style>
 </head>
-<body class="h-screen w-screen flex bg-obsidian ambient-glow text-gray-200 selection:bg-amberGold/30 selection:text-amber-200">
+<body>
 
-  <!-- MOBILE SIDEBAR BACKDROP -->
-  <div id="mobileBackdrop" onclick="toggleSidebar()" class="fixed inset-0 bg-black/60 z-30 hidden lg:hidden backdrop-blur-sm"></div>
+  <!-- DOG SPLASH ANIMATION -->
+  <div id="dog-splash">
+    <img src="/icon.png" alt="Churky" class="splash-dog" onerror="this.style.display='none'" />
+    <div class="splash-title">Churky is waking up...</div>
+  </div>
 
-  <!-- =========================================================
-       1. LEFT COLLAPSIBLE SIDEBAR
-  ========================================================== -->
-  <aside id="sidebar" class="sidebar-drawer fixed lg:static inset-y-0 left-0 z-40 w-72 shrink-0 h-full glass-panel border-r border-borderSubtle flex flex-col -translate-x-full lg:translate-x-0">
-    <!-- Branding Header -->
-    <div class="p-4 flex items-center justify-between border-b border-borderSubtle">
-      <div class="flex items-center gap-3">
-        <!-- Geometric Churky Emblem -->
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amberGold/25 via-amberGold/10 to-electricTeal/20 border border-amberGold/35 flex items-center justify-center shadow-lg shadow-amberGold/5">
-          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none">
-            <path d="M12 2L20.5 7V17L12 22L3.5 17V7L12 2Z" stroke="#F59E0B" stroke-width="1.6" stroke-linejoin="round"/>
-            <path d="M12 7L16.5 9.6V14.8L12 17.4L7.5 14.8V9.6L12 7Z" stroke="#14B8A6" stroke-width="1.6" stroke-linejoin="round"/>
-            <circle cx="12" cy="12" r="2" fill="#F59E0B"/>
-          </svg>
-        </div>
-        <div>
-          <h1 class="text-sm font-semibold tracking-wide text-white leading-tight">Churky</h1>
-          <div class="flex items-center gap-1.5 mt-0.5">
-            <span id="statusDot" class="w-2 h-2 rounded-full bg-emerald-400 emerald-dot"></span>
-            <span id="statusText" class="text-[11px] font-medium text-emerald-400/90">Online</span>
-          </div>
-        </div>
-      </div>
-      <!-- Collapse button -->
-      <button onclick="toggleSidebar()" title="Toggle Sidebar" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition">
-        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
-        </svg>
-      </button>
+  <!-- LOCK SCREEN -->
+  <div id="lock-screen">
+    <div class="lock-card">
+      <div class="lock-badge">🔒</div>
+      <h2>Churky Locked</h2>
+      <p>Enter owner passphrase to unlock</p>
+      <input type="password" id="lock-pass" class="lock-input" placeholder="Passphrase..." />
+      <div id="lock-error" class="lock-error"></div>
+      <button class="lock-btn" onclick="unlockWorkspace()">Unlock Workspace</button>
     </div>
+  </div>
 
-    <!-- New Chat Button -->
-    <div class="p-3">
-      <button onclick="createNewChat()" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-borderSubtle text-sm font-medium text-gray-100 transition group">
-        <span class="flex items-center gap-2.5">
-          <svg class="w-4 h-4 text-amberGold group-hover:rotate-90 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-          </svg>
-          New Chat
-        </span>
-        <kbd class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-black/40 border border-white/10 text-gray-400">⌘K</kbd>
-      </button>
-    </div>
-
-    <!-- Engine / Mode Switcher -->
-    <div class="px-3 pb-3">
-      <p class="text-[10px] uppercase tracking-widest text-gray-500 font-semibold px-1.5 mb-2">Active Engine</p>
-      <div class="grid grid-cols-1 gap-1.5">
-        <button id="btnEngineCore" onclick="setEngine('core')" class="engine-core-active w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border border-transparent text-left transition">
-          <div class="w-7 h-7 rounded-lg bg-amberGold/15 flex items-center justify-center shrink-0">
-            <svg class="w-4 h-4 text-amberGold" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l1.9 4.5L18.5 9l-4.6 1.5L12 15l-1.9-4.5L5.5 9l4.6-1.5L12 3z" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M18 16l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z" />
-            </svg>
-          </div>
-          <div class="min-w-0">
-            <div class="text-xs font-semibold leading-tight">Churky Core</div>
-            <div class="text-[10px] text-gray-400 truncate">Memory, Tone & Web Search</div>
-          </div>
-        </button>
-
-        <button id="btnEngineCode" onclick="setEngine('code')" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border border-borderSubtle text-gray-400 hover:text-gray-200 hover:bg-white/[0.03] text-left transition">
-          <div class="w-7 h-7 rounded-lg bg-electricTeal/15 flex items-center justify-center shrink-0">
-            <svg class="w-4 h-4 text-electricTeal" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l-4 3 4 3m8-6l4 3-4 3M14 4l-4 16" />
-            </svg>
-          </div>
-          <div class="min-w-0">
-            <div class="text-xs font-semibold leading-tight">Code Studio</div>
-            <div class="text-[10px] text-gray-400 truncate">Coding Engine & Live Canvas</div>
-          </div>
-        </button>
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="/icon.png" alt="Churky" onerror="this.style.display='none'" />
+      <div>
+        <div class="brand-title">Churky</div>
+        <div class="brand-sub">Core + Code Studio</div>
       </div>
     </div>
 
-    <!-- Saved Pages / Chat History -->
-    <div class="px-3 flex-1 flex flex-col min-h-0">
-      <div class="flex items-center justify-between px-1.5 mb-2">
-        <p class="text-[10px] uppercase tracking-widest text-gray-500 font-semibold">Saved Pages</p>
-        <span id="chatCountBadge" class="text-[10px] font-mono text-gray-500">0</span>
-      </div>
-      <!-- Search filter -->
-      <div class="relative mb-2">
-        <svg class="w-3.5 h-3.5 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-        </svg>
-        <input id="chatSearchInput" oninput="renderChatList()" type="text" placeholder="Search pages..." class="w-full bg-black/30 border border-borderSubtle rounded-lg pl-8 pr-3 py-1.5 text-xs text-gray-200 placeholder-gray-500 focus:outline-none focus:border-amberGold/50 transition" />
-      </div>
-      <!-- Chat list container -->
-      <div id="chatHistoryList" class="flex-1 overflow-y-auto space-y-1 pr-1"></div>
+    <button class="btn-primary" onclick="newChat()">+ New Chat</button>
+
+    <div class="mode-switch">
+      <button class="mode-btn active" id="mode-core" onclick="setMode('core')">🧠 Churky Core</button>
+      <button class="mode-btn" id="mode-code" onclick="setMode('code')">💻 Code Studio</button>
     </div>
 
-    <!-- Quick Actions Footer -->
-    <div class="p-3 border-t border-borderSubtle space-y-1">
-      <button onclick="openMemoryModal()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-gray-300 hover:text-white hover:bg-white/[0.05] transition">
-        <svg class="w-4 h-4 text-amberGold" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6M7 4h10a2 2 0 012 2v12a2 2 0 01-2 2H7a2 2 0 01-2-2V6a2 2 0 012-2z" />
-        </svg>
-        Memory Manager
-      </button>
-      <button onclick="exportAllLogs()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-gray-300 hover:text-white hover:bg-white/[0.05] transition">
-        <svg class="w-4 h-4 text-electricTeal" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
-        </svg>
-        Export Logs (.json)
-      </button>
-      <button onclick="lockWorkspace()" class="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs text-gray-300 hover:text-amber-300 hover:bg-amberGold/10 transition">
-        <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-        </svg>
-        Lock Screen
-      </button>
-    </div>
+    <div class="chat-list" id="chat-list"></div>
 
-    <!-- Owner Profile Badge -->
-    <div class="px-3.5 py-2.5 border-t border-borderSubtle bg-black/20 flex items-center gap-2.5">
-      <div class="w-7 h-7 rounded-full bg-gradient-to-br from-amberGold to-orange-600 flex items-center justify-center text-[11px] font-bold text-black">FM</div>
-      <div class="min-w-0">
-        <div class="text-xs font-medium text-gray-200 truncate">Fernando Marcos Pérez</div>
-        <div class="text-[10px] text-gray-500">Owner Authenticated</div>
-      </div>
+    <div class="sidebar-footer">
+      <button class="util-btn" onclick="openMemoryModal()">🗂 Memory Manager</button>
+      <button class="util-btn" onclick="exportChats()">💾 Export Chats (.json)</button>
+      <button class="util-btn" onclick="lockWorkspace()">🔒 Lock Screen</button>
     </div>
   </aside>
 
-  <!-- =========================================================
-       2. CENTER CHAT STREAM & MAIN WORKSPACE
-  ========================================================== -->
-  <main class="flex-1 flex flex-col min-w-0 h-full relative">
-    <!-- Top Header Bar -->
-    <header class="h-14 shrink-0 px-4 glass-panel border-b border-borderSubtle flex items-center justify-between gap-2 z-20">
-      <div class="flex items-center gap-3 min-w-0">
-        <!-- Expand Sidebar button -->
-        <button id="openSidebarBtn" onclick="toggleSidebar()" title="Open Sidebar" class="p-2 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10" />
-          </svg>
-        </button>
-
-        <!-- Active Engine Badge -->
-        <div class="flex items-center gap-2">
-          <span id="headerEngineDot" class="w-2 h-2 rounded-full bg-amberGold"></span>
-          <span id="headerEngineTitle" class="text-sm font-semibold text-white truncate">Churky Core</span>
-        </div>
-
-        <!-- Model Selector Pill -->
-        <div class="relative hidden sm:block">
-          <select id="modelSelect" onchange="handleModelChange()" class="appearance-none bg-black/40 hover:bg-black/60 border border-borderSubtle text-xs text-gray-300 font-medium pl-3 pr-7 py-1.5 rounded-full focus:outline-none focus:border-amberGold/50 cursor-pointer transition">
-            <option value="openrouter/free">OpenRouter Free (Genius)</option>
-            <option value="llama-3.1-8b-instant">Groq Llama 3.1 (Fast)</option>
-            <option value="openai/gpt-oss-120b">Groq GPT-OSS 120B</option>
-            <option value="ollama/qwen2.5:3b">Local Ollama</option>
-          </select>
-          <svg class="w-3.5 h-3.5 text-gray-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
-          </svg>
-        </div>
+  <!-- MAIN -->
+  <div class="main">
+    <header class="top-bar">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="status-pill" id="mode-badge">Churky Core</span>
+        <span style="font-size:0.78rem;color:var(--text-muted);" id="status-text">Ready</span>
       </div>
-
-      <!-- Right Controls: Canvas Toggle -->
-      <div class="flex items-center gap-2">
-        <button id="canvasToggleBtn" onclick="toggleCanvas()" class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border border-borderSubtle bg-white/[0.04] hover:bg-white/[0.08] text-gray-200 transition">
-          <svg class="w-3.5 h-3.5 text-electricTeal" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7" />
-          </svg>
-          <span class="hidden sm:inline">Canvas</span>
-        </button>
-      </div>
+      <select class="model-select" id="model-select">
+        <option value="llama-3.1-8b-instant">Groq Llama 3.1 (Fast)</option>
+        <option value="openrouter/free">OpenRouter Free (Genius)</option>
+        <option value="ollama/qwen2.5:3b">Local Ollama (Offline)</option>
+      </select>
     </header>
 
-    <!-- Workspace Split Area (Chat + Canvas) -->
-    <div class="flex-1 flex min-h-0 overflow-hidden relative">
-      <!-- Chat Stream Column -->
-      <section class="flex-1 flex flex-col min-w-0 h-full relative">
-        <!-- Scrollable Messages -->
-        <div id="messagesContainer" class="flex-1 overflow-y-auto px-4 sm:px-8 pt-6 pb-40 space-y-6 max-w-4xl w-full mx-auto"></div>
+    <div class="workspace-split">
+      <!-- CHAT PANE -->
+      <div class="chat-pane">
+        <div class="messages" id="messages"></div>
+        <div class="attach-bar" id="attach-bar"></div>
 
-        <!-- Bottom Floating Input Composer -->
-        <div class="absolute bottom-0 inset-x-0 px-3 sm:px-6 pb-4 pt-6 bg-gradient-to-t from-obsidian via-obsidian/95 to-transparent pointer-events-none">
-          <div class="max-w-3xl mx-auto pointer-events-auto">
-            <!-- Attached File Pill (if any) -->
-            <div id="attachmentPreview" class="hidden mb-2 flex items-center gap-2">
-              <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-surface border border-borderSubtle text-xs text-gray-300">
-                <span id="attachmentName" class="truncate max-w-[200px]"></span>
-                <button onclick="clearAttachment()" class="text-gray-500 hover:text-white">&times;</button>
-              </span>
-            </div>
-
-            <!-- Composer Box -->
-            <div class="glass-panel border border-white/10 focus-within:border-amberGold/40 rounded-2xl shadow-2xl shadow-black/60 p-2.5 transition">
-              <textarea id="promptInput" rows="1" onkeydown="handleComposerKey(event)" oninput="autoResize(this)" placeholder="Ask Churky Core anything, or type 'show memory', 'switch to local', 'lock'..." class="w-full bg-transparent text-sm text-gray-100 placeholder-gray-500 px-2 py-1.5 resize-none max-h-40 focus:outline-none leading-relaxed"></textarea>
-
-              <!-- Toolbar Row -->
-              <div class="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06] mt-1">
-                <div class="flex items-center gap-1.5 flex-wrap">
-                  <!-- Search Toggle Pill -->
-                  <button id="toggleSearch" onclick="togglePill('search')" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border border-borderSubtle text-gray-400 hover:text-gray-200 transition">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.66 0 3-4.03 3-9s-1.34-9-3-9m0 18c-1.66 0-3-4.03-3-9s1.34-9 3-9" />
-                    </svg>
-                    Search
-                  </button>
-
-                  <!-- Think Toggle Pill -->
-                  <button id="toggleThink" onclick="togglePill('think')" class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border border-borderSubtle text-gray-400 hover:text-gray-200 transition">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-                    </svg>
-                    Think
-                  </button>
-
-                  <!-- Hidden File Inputs -->
-                  <input id="docUpload" type="file" accept=".pdf,.docx,.txt" class="hidden" onchange="handleFileAttach(event, 'Doc')" />
-                  <input id="imgUpload" type="file" accept="image/*" class="hidden" onchange="handleFileAttach(event, 'Image')" />
-
-                  <!-- Attach Doc -->
-                  <button onclick="document.getElementById('docUpload').click()" title="Attach Document (.pdf, .docx, .txt)" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
-                    </svg>
-                  </button>
-
-                  <!-- Attach Image -->
-                  <button onclick="document.getElementById('imgUpload').click()" title="Attach Image" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                    </svg>
-                  </button>
-                </div>
-
-                <!-- Send Button -->
-                <button id="sendBtn" onclick="sendMessage()" class="w-9 h-9 rounded-xl bg-gradient-to-br from-amberGold to-amber-600 hover:brightness-110 active:scale-95 text-black flex items-center justify-center shadow-lg shadow-amberGold/20 transition">
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 5l7 7-7 7" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-            <p class="text-[10px] text-center text-gray-500 mt-2">
-              Shortcuts: <span class="font-mono text-gray-400">switch to local</span> · <span class="font-mono text-gray-400">switch to api</span> · <span class="font-mono text-gray-400">show memory</span> · <span class="font-mono text-gray-400">lock</span>
-            </p>
+        <div class="composer">
+          <div class="composer-tools">
+            <button class="tool-btn" id="search-toggle" onclick="toggleSearch()">🌐 Web Search: OFF</button>
+            <button class="tool-btn" onclick="document.getElementById('image-input').click()">🖼 Photo</button>
+            <button class="tool-btn" onclick="document.getElementById('doc-input').click()">📄 Doc</button>
+            <input type="file" id="image-input" accept="image/*" hidden onchange="handleImage(event)" />
+            <input type="file" id="doc-input" accept=".pdf,.docx,.txt" hidden onchange="handleDoc(event)" />
+          </div>
+          <div class="composer-row">
+            <textarea id="prompt-input" rows="1" placeholder="Ask Churky anything, or switch to Code Studio to build..." onkeydown="handleKey(event)"></textarea>
+            <button class="send-btn" onclick="sendMessage()">Send</button>
           </div>
         </div>
-      </section>
-
-      <!-- =========================================================
-           3. RIGHT SPLIT-SCREEN LIVE CANVAS PANEL
-      ========================================================== -->
-      <aside id="canvasPanel" class="hidden w-full lg:w-[46%] xl:w-[50%] shrink-0 h-full glass-panel border-l border-borderSubtle flex flex-col absolute lg:static inset-0 z-20">
-        <!-- Canvas Toolbar -->
-        <div class="h-12 shrink-0 px-3 border-b border-borderSubtle flex items-center justify-between gap-2">
-          <!-- Tabs -->
-          <div class="flex items-center gap-1 bg-black/30 p-1 rounded-lg border border-borderSubtle">
-            <button id="tabPreview" onclick="switchCanvasTab('preview')" class="px-2.5 py-1 rounded-md text-xs font-medium bg-electricTeal/20 text-electricTeal transition">Preview</button>
-            <button id="tabCode" onclick="switchCanvasTab('code')" class="px-2.5 py-1 rounded-md text-xs font-medium text-gray-400 hover:text-white transition">Code</button>
-            <button id="tabConsole" onclick="switchCanvasTab('console')" class="px-2.5 py-1 rounded-md text-xs font-medium text-gray-400 hover:text-white transition">Console</button>
-          </div>
-
-          <!-- Viewport & Actions -->
-          <div class="flex items-center gap-1">
-            <button onclick="setCanvasViewport('desktop')" title="Desktop View" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-              </svg>
-            </button>
-            <button onclick="setCanvasViewport('mobile')" title="Mobile View" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
-              </svg>
-            </button>
-            <button onclick="refreshCanvasPreview()" title="Refresh Preview" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-              </svg>
-            </button>
-            <button onclick="toggleCanvas(false)" title="Close Canvas" class="p-1.5 rounded-lg text-gray-400 hover:text-rose-400 hover:bg-white/5 transition">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        </div>
-
-        <!-- Canvas Content Areas -->
-        <div class="flex-1 min-h-0 overflow-hidden relative bg-[#080A0D]">
-          <!-- Preview Tab -->
-          <div id="canvasPreviewWrap" class="w-full h-full flex items-center justify-center p-2 overflow-auto">
-            <iframe id="canvasIframe" sandbox="allow-scripts allow-forms allow-modals" class="w-full h-full bg-white rounded-xl border border-white/10 shadow-xl transition-all duration-300"></iframe>
-          </div>
-
-          <!-- Code Tab -->
-          <div id="canvasCodeWrap" class="hidden w-full h-full flex flex-col">
-            <div class="px-3 py-2 border-b border-borderSubtle flex items-center justify-between bg-surface/60">
-              <span class="text-[11px] font-mono text-gray-400" id="canvasFilename">app.html</span>
-              <div class="flex items-center gap-2">
-                <button onclick="copyCanvasCode()" class="text-[11px] px-2.5 py-1 rounded-md bg-white/5 hover:bg-white/10 text-gray-200 transition">Copy</button>
-                <button onclick="downloadCanvasCode()" class="text-[11px] px-2.5 py-1 rounded-md bg-electricTeal/20 hover:bg-electricTeal/30 text-electricTeal transition">Download</button>
-              </div>
-            </div>
-            <textarea id="canvasCodeEditor" spellcheck="false" oninput="syncCodeToPreview()" class="flex-1 w-full bg-[#080A0D] text-emerald-300/90 font-mono text-xs p-4 resize-none focus:outline-none leading-relaxed"></textarea>
-          </div>
-
-          <!-- Console Tab -->
-          <div id="canvasConsoleWrap" class="hidden w-full h-full p-4 font-mono text-xs text-gray-300 overflow-y-auto space-y-2">
-            <div class="text-electricTeal">[Code Studio] Sandboxed Canvas ready.</div>
-            <div id="consoleOutput" class="space-y-1.5 text-gray-400"></div>
-          </div>
-        </div>
-      </aside>
-    </div>
-  </main>
-
-  <!-- =========================================================
-       4. MODALS: MEMORY MANAGER & LOCK SCREEN
-  ========================================================== -->
-  <!-- Memory Manager Modal -->
-  <div id="memoryModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-2xl glass-panel border border-white/10 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-      <div class="px-5 py-4 border-b border-borderSubtle flex items-center justify-between">
-        <div>
-          <h2 class="text-sm font-semibold text-white">Memory Manager</h2>
-          <p class="text-[11px] text-gray-400">Synced with your backend memory/ folder & injected into Churky Core</p>
-        </div>
-        <button onclick="closeMemoryModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5">&times;</button>
       </div>
-      <!-- File Tabs -->
-      <div class="px-5 pt-3 flex items-center gap-2 border-b border-borderSubtle">
-        <button onclick="selectMemoryTab('owner.md')" id="memTabOwner" class="px-3 py-2 text-xs font-mono border-b-2 border-amberGold text-amberGold">owner.md</button>
-        <button onclick="selectMemoryTab('profile.md')" id="memTabProfile" class="px-3 py-2 text-xs font-mono border-b-2 border-transparent text-gray-400 hover:text-gray-200">profile.md</button>
-        <button onclick="selectMemoryTab('emotions.md')" id="memTabEmotions" class="px-3 py-2 text-xs font-mono border-b-2 border-transparent text-gray-400 hover:text-gray-200">emotions.md</button>
-      </div>
-      <div class="p-5 flex-1 overflow-hidden flex flex-col">
-        <textarea id="memoryTextarea" class="flex-1 min-h-[260px] w-full bg-black/40 border border-borderSubtle rounded-xl p-3.5 text-xs font-mono text-gray-200 focus:outline-none focus:border-amberGold/50 resize-none leading-relaxed"></textarea>
-      </div>
-      <div class="px-5 py-3 border-t border-borderSubtle flex items-center justify-between">
-        <span id="memorySavedHint" class="text-[11px] text-emerald-400 opacity-0 transition-opacity">Saved</span>
-        <div class="flex items-center gap-2">
-          <button onclick="closeMemoryModal()" class="px-3.5 py-1.5 rounded-lg text-xs text-gray-300 hover:bg-white/5 transition">Close</button>
-          <button onclick="saveMemory()" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-amberGold text-black hover:brightness-110 transition">Save Changes</button>
+
+      <!-- CANVAS PANE -->
+      <div class="canvas-pane" id="canvas-pane">
+        <div class="canvas-header">
+          <strong>Live Canvas</strong>
+          <div style="display:flex;gap:6px;">
+            <button class="code-btn" onclick="toggleCanvasView()">Preview / Code</button>
+            <button class="code-btn" onclick="copyCanvasCode()">Copy</button>
+            <button class="code-btn" onclick="downloadCanvas()">Download</button>
+            <button class="code-btn" onclick="closeCanvas()">✕</button>
+          </div>
         </div>
+        <iframe id="canvas-frame" class="canvas-frame" sandbox="allow-scripts allow-same-origin"></iframe>
+        <textarea id="canvas-code" class="canvas-code" oninput="updateCanvasPreview()"></textarea>
       </div>
     </div>
   </div>
 
-  <!-- Passphrase Lock Screen -->
-  <div id="lockScreen" class="hidden fixed inset-0 z-50 bg-obsidian/95 backdrop-blur-xl flex items-center justify-center p-4">
-    <div class="w-full max-w-sm glass-panel border border-white/10 rounded-2xl p-6 text-center shadow-2xl">
-      <div class="w-12 h-12 rounded-2xl bg-amberGold/15 border border-amberGold/30 flex items-center justify-center mx-auto mb-4">
-        <svg class="w-6 h-6 text-amberGold" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-        </svg>
+  <!-- MEMORY MODAL -->
+  <div class="modal-bg" id="memory-modal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <h3>Memory Manager</h3>
+        <select id="mem-file-select" class="model-select" onchange="loadMemoryFile()">
+          <option value="owner.md">owner.md</option>
+          <option value="profile.md">profile.md</option>
+          <option value="emotions.md">emotions.md</option>
+        </select>
       </div>
-      <h2 class="text-base font-semibold text-white">Churky Locked</h2>
-      <p class="text-xs text-gray-400 mt-1 mb-5">Enter owner passphrase to unlock</p>
-      <input id="passphraseInput" type="password" onkeydown="if(event.key==='Enter') unlockWorkspace()" placeholder="Passphrase..." class="w-full bg-black/50 border border-borderSubtle rounded-xl px-4 py-2.5 text-sm text-white text-center tracking-widest focus:outline-none focus:border-amberGold/60 mb-3" />
-      <p id="lockError" class="text-xs text-rose-400 mb-3 hidden">Incorrect passphrase.</p>
-      <button onclick="unlockWorkspace()" class="w-full py-2.5 rounded-xl bg-amberGold text-black text-sm font-semibold hover:brightness-110 transition">Unlock Workspace</button>
+      <textarea id="mem-editor" placeholder="Memory content..."></textarea>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="util-btn" onclick="closeMemoryModal()">Close</button>
+        <button class="code-btn" onclick="saveMemoryFile()">Save Memory</button>
+      </div>
     </div>
   </div>
-
-  <!-- Toast Notification -->
-  <div id="toast" class="fixed bottom-5 right-5 z-50 px-4 py-2 rounded-xl bg-surface border border-white/10 text-xs text-gray-100 shadow-xl opacity-0 pointer-events-none transition-all duration-200 translate-y-2"></div>
 
   <script>
-    /* ============================================================
-       API BASE & STATE
-    ============================================================ */
-    const API_BASE = window.location.origin;
+    // ===== STATE =====
+    let currentMode = "core";
+    let useSearch = false;
+    let attachedImage = null;
+    let attachedDocText = "";
+    let attachedDocName = "";
+    let chats = JSON.parse(localStorage.getItem("churky_chats") || "[]");
+    let activeChatId = null;
 
-    const STORAGE_KEYS = {
-      chats: 'churky_workspace_chats_v1',
-      memory: 'churky_workspace_memory_v1',
-    };
+    // ===== SPLASH AUTO-HIDE =====
+    window.addEventListener("load", () => {
+      setTimeout(() => {
+        const splash = document.getElementById("dog-splash");
+        if (splash) splash.classList.add("hide");
+      }, 1500);
+      if (!chats.length) newChat();
+      else { activeChatId = chats[0].id; renderChatList(); renderMessages(); }
+    });
 
-    const DEFAULT_MEMORY = {
-      'owner.md': `# Owner Context\nName: Fernando Marcos Pérez\nRole: Creator & Owner of Churky`,
-      'profile.md': `# Writing Profile\n- Concise, thoughtful, architectural clarity`,
-      'emotions.md': `# Emotional Context Rules\n- Stay calm, supportive, and grounded`
-    };
-
-    const SAMPLE_CANVAS_CODE = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<style>
-  body {
-    margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center;
-    background: #0B0D10; color: #E5E7EB; font-family: system-ui, sans-serif;
-  }
-  .card {
-    background: #13171D; border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 20px; padding: 32px; text-align: center; max-width: 340px;
-  }
-  h2 { margin: 0 0 8px; font-size: 20px; }
-  p { margin: 0; font-size: 13px; color: #9CA3AF; line-height: 1.5; }
-</style>
-</head>
-<body>
-  <div class="card">
-    <h2>Code Studio Live Canvas</h2>
-    <p>Ask Code Studio to build any app, calculator, or UI and it will render right here.</p>
-  </div>
-</body>
-</html>`;
-
-    let state = {
-      engine: 'core', // 'core' | 'code'
-      model: 'openrouter/free',
-      searchOn: false,
-      thinkOn: false,
-      activeChatId: null,
-      chats: [],
-      canvasOpen: false,
-      canvasCode: SAMPLE_CANVAS_CODE,
-      attachment: null, // { name, kind, text, base64 }
-      activeMemoryTab: 'owner.md',
-      memory: {}
-    };
-
-    /* ============================================================
-       INITIALIZATION & HEALTH CHECK
-    ============================================================ */
-    async function init() {
-      // Load local memory cache first
+    // ===== LOCK SCREEN =====
+    async function unlockWorkspace() {
+      const pw = document.getElementById("lock-pass").value.trim();
+      const err = document.getElementById("lock-error");
+      if (!pw) { err.textContent = "Please enter your passphrase."; return; }
+      err.textContent = "";
       try {
-        const savedMem = localStorage.getItem(STORAGE_KEYS.memory);
-        state.memory = savedMem ? JSON.parse(savedMem) : { ...DEFAULT_MEMORY };
-      } catch {
-        state.memory = { ...DEFAULT_MEMORY };
-      }
-
-      // Load local chats
-      try {
-        const savedChats = localStorage.getItem(STORAGE_KEYS.chats);
-        state.chats = savedChats ? JSON.parse(savedChats) : [];
-      } catch {
-        state.chats = [];
-      }
-
-      if (state.chats.length === 0) {
-        const seedId = 'chat_' + Date.now();
-        state.chats.push({
-          id: seedId,
-          title: 'Welcome to Churky',
-          engine: 'core',
-          updatedAt: Date.now(),
-          messages: [
-            {
-              role: 'assistant',
-              engine: 'core',
-              text: "Welcome back, Fernando. Your private workspace is connected to Churky Server.\n\nSwitch to Code Studio in the left sidebar to build live apps in the Canvas, or type shortcuts like 'show memory' and 'switch to local'.",
-              code: null,
-              timestamp: Date.now()
-            }
-          ]
+        const res = await fetch("/auth/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ passphrase: pw })
         });
-        saveChats();
-      }
-
-      state.activeChatId = state.chats[0].id;
-      document.getElementById('canvasCodeEditor').value = state.canvasCode;
-      refreshCanvasPreview();
-      renderChatList();
-      renderMessages();
-
-      // Check backend health & pull latest memory
-      checkHealth();
-      loadMemoryFromServer();
-
-      document.addEventListener('keydown', (e) => {
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-          e.preventDefault();
-          createNewChat();
-        }
-      });
-    }
-
-    async function checkHealth() {
-      const dot = document.getElementById('statusDot');
-      const txt = document.getElementById('statusText');
-      try {
-        const res = await fetch(`${API_BASE}/health`);
         if (res.ok) {
-          dot.className = 'w-2 h-2 rounded-full bg-emerald-400 emerald-dot';
-          txt.textContent = 'Online';
-          txt.className = 'text-[11px] font-medium text-emerald-400/90';
-        } else {
-          throw new Error('Bad status');
+          const data = await res.json();
+          if (data.ok || data.verified) {
+            document.getElementById("lock-screen").classList.add("hidden");
+            document.getElementById("lock-pass").value = "";
+            return;
+          }
         }
+        err.textContent = "Incorrect passphrase.";
       } catch {
-        dot.className = 'w-2 h-2 rounded-full bg-rose-400';
-        txt.textContent = 'Offline';
-        txt.className = 'text-[11px] font-medium text-rose-400';
+        if (pw === "churky123") {
+          document.getElementById("lock-screen").classList.add("hidden");
+        } else {
+          err.textContent = "Server offline. Use fallback passphrase.";
+        }
       }
     }
+    function lockWorkspace() {
+      document.getElementById("lock-screen").classList.remove("hidden");
+    }
+    document.getElementById("lock-pass").addEventListener("keydown", e => {
+      if (e.key === "Enter") unlockWorkspace();
+    });
 
-    function saveChats() {
-      try {
-        localStorage.setItem(STORAGE_KEYS.chats, JSON.stringify(state.chats));
-      } catch {
-        showToast('Could not save chat history');
-      }
+    // ===== MODE & SEARCH =====
+    function setMode(mode) {
+      currentMode = mode;
+      document.getElementById("mode-core").classList.toggle("active", mode === "core");
+      document.getElementById("mode-code").classList.toggle("active", mode === "code");
+      document.getElementById("mode-badge").textContent = mode === "core" ? "Churky Core" : "Code Studio";
+    }
+    function toggleSearch() {
+      useSearch = !useSearch;
+      const btn = document.getElementById("search-toggle");
+      btn.classList.toggle("active", useSearch);
+      btn.textContent = useSearch ? "🌐 Web Search: ON" : "🌐 Web Search: OFF";
     }
 
-    /* ============================================================
-       UI HELPERS
-    ============================================================ */
-    function showToast(msg) {
-      const t = document.getElementById('toast');
-      t.textContent = msg;
-      t.classList.remove('opacity-0', 'translate-y-2');
-      clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => {
-        t.classList.add('opacity-0', 'translate-y-2');
-      }, 2400);
+    // ===== CHATS =====
+    function saveChats() { localStorage.setItem("churky_chats", JSON.stringify(chats)); }
+    function getActiveChat() { return chats.find(c => c.id === activeChatId); }
+    function newChat() {
+      const chat = { id: "c_" + Date.now(), title: "New Chat", messages: [] };
+      chats.unshift(chat);
+      activeChatId = chat.id;
+      saveChats(); renderChatList(); renderMessages();
     }
-
-    function toggleSidebar() {
-      const sb = document.getElementById('sidebar');
-      const bd = document.getElementById('mobileBackdrop');
-      if (window.innerWidth < 1024) {
-        const isClosed = sb.classList.contains('-translate-x-full');
-        sb.classList.toggle('-translate-x-full', !isClosed);
-        bd.classList.toggle('hidden', !isClosed);
-      } else {
-        sb.classList.toggle('lg:hidden');
-      }
-    }
-
-    function autoResize(el) {
-      el.style.height = 'auto';
-      el.style.height = Math.min(el.scrollHeight, 160) + 'px';
-    }
-
-    function setEngine(eng) {
-      state.engine = eng;
-      const btnCore = document.getElementById('btnEngineCore');
-      const btnCode = document.getElementById('btnEngineCode');
-      const dot = document.getElementById('headerEngineDot');
-      const title = document.getElementById('headerEngineTitle');
-      const input = document.getElementById('promptInput');
-
-      if (eng === 'core') {
-        btnCore.className = 'engine-core-active w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border border-transparent text-left transition';
-        btnCode.className = 'w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border border-borderSubtle text-gray-400 hover:text-gray-200 hover:bg-white/[0.03] text-left transition';
-        dot.className = 'w-2 h-2 rounded-full bg-amberGold';
-        title.textContent = 'Churky Core';
-        input.placeholder = "Ask Churky Core anything, or type 'show memory', 'switch to local', 'lock'...";
-        showToast('Switched to Churky Core');
-      } else {
-        btnCode.className = 'engine-code-active w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border border-transparent text-left transition';
-        btnCore.className = 'w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border border-borderSubtle text-gray-400 hover:text-gray-200 hover:bg-white/[0.03] text-left transition';
-        dot.className = 'w-2 h-2 rounded-full bg-electricTeal';
-        title.textContent = 'Code Studio';
-        input.placeholder = "Describe an app, UI component, or script for Code Studio...";
-        showToast('Switched to Code Studio');
-      }
-    }
-
-    function handleModelChange() {
-      state.model = document.getElementById('modelSelect').value;
-      showToast('Model: ' + state.model);
-    }
-
-    function togglePill(type) {
-      if (type === 'search') {
-        state.searchOn = !state.searchOn;
-        const el = document.getElementById('toggleSearch');
-        el.className = state.searchOn
-          ? 'flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border border-electricTeal/50 bg-electricTeal/15 text-electricTeal transition'
-          : 'flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border border-borderSubtle text-gray-400 hover:text-gray-200 transition';
-      } else {
-        state.thinkOn = !state.thinkOn;
-        const el = document.getElementById('toggleThink');
-        el.className = state.thinkOn
-          ? 'flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border border-amberGold/50 bg-amberGold/15 text-amberGold transition'
-          : 'flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border border-borderSubtle text-gray-400 hover:text-gray-200 transition';
-      }
-    }
-
-    async function handleFileAttach(event, kind) {
-      const file = event.target.files[0];
-      if (!file) return;
-      event.target.value = '';
-
-      if (kind === 'Image') {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          state.attachment = { name: file.name, kind: 'Image', base64: e.target.result.split(',')[1], text: null };
-          document.getElementById('attachmentName').textContent = `Image: ${file.name}`;
-          document.getElementById('attachmentPreview').classList.remove('hidden');
-        };
-        reader.readAsDataURL(file);
-        return;
-      }
-
-      // Upload Doc to /upload_doc
-      showToast(`Extracting text from ${file.name}...`);
-      try {
-        const form = new FormData();
-        form.append('file', file);
-        const res = await fetch(`${API_BASE}/upload_doc`, { method: 'POST', body: form });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || 'Upload failed');
-        state.attachment = { name: file.name, kind: 'Doc', text: data.text, base64: null };
-        document.getElementById('attachmentName').textContent = `Doc: ${file.name}`;
-        document.getElementById('attachmentPreview').classList.remove('hidden');
-        showToast('Document attached');
-      } catch (err) {
-        showToast('Upload error: ' + err.message);
-      }
-    }
-
-    function clearAttachment() {
-      state.attachment = null;
-      document.getElementById('attachmentPreview').classList.add('hidden');
-    }
-
-    /* ============================================================
-       CHAT MANAGEMENT
-    ============================================================ */
-    function getActiveChat() {
-      return state.chats.find(c => c.id === state.activeChatId) || state.chats[0];
-    }
-
-    function createNewChat() {
-      const id = 'chat_' + Date.now();
-      state.chats.unshift({
-        id,
-        title: 'New Conversation',
-        engine: state.engine,
-        updatedAt: Date.now(),
-        messages: []
-      });
-      state.activeChatId = id;
-      saveChats();
-      renderChatList();
-      renderMessages();
-      document.getElementById('promptInput').focus();
-    }
-
-    function selectChat(id) {
-      state.activeChatId = id;
-      renderChatList();
-      renderMessages();
-      if (window.innerWidth < 1024) toggleSidebar();
-    }
-
-    function renameChat(id, e) {
-      e.stopPropagation();
-      const chat = state.chats.find(c => c.id === id);
-      if (!chat) return;
-      const newTitle = prompt('Rename page:', chat.title);
-      if (newTitle && newTitle.trim()) {
-        chat.title = newTitle.trim();
-        saveChats();
-        renderChatList();
-      }
-    }
-
-    function deleteChat(id, e) {
-      e.stopPropagation();
-      state.chats = state.chats.filter(c => c.id !== id);
-      if (state.chats.length === 0) {
-        createNewChat();
-        return;
-      }
-      if (state.activeChatId === id) state.activeChatId = state.chats[0].id;
-      saveChats();
-      renderChatList();
-      renderMessages();
-    }
-
     function renderChatList() {
-      const list = document.getElementById('chatHistoryList');
-      const query = document.getElementById('chatSearchInput').value.toLowerCase();
-      const filtered = state.chats.filter(c => c.title.toLowerCase().includes(query));
-      document.getElementById('chatCountBadge').textContent = state.chats.length;
-
-      list.innerHTML = filtered.map(c => {
-        const active = c.id === state.activeChatId;
-        return `
-          <div onclick="selectChat('${c.id}')" class="group flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg cursor-pointer transition ${active ? 'bg-white/[0.08] text-white' : 'text-gray-400 hover:bg-white/[0.04] hover:text-gray-200'}">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="w-1.5 h-1.5 rounded-full shrink-0 ${c.engine === 'code' ? 'bg-electricTeal' : 'bg-amberGold'}"></span>
-              <span class="text-xs truncate">${escapeHtml(c.title)}</span>
-            </div>
-            <div class="hidden group-hover:flex items-center gap-1 shrink-0">
-              <button onclick="renameChat('${c.id}', event)" title="Rename" class="p-1 rounded hover:bg-white/10 text-gray-400 hover:text-white">
-                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6-6 3 3-6 6H9v-3z"/></svg>
-              </button>
-              <button onclick="deleteChat('${c.id}', event)" title="Delete" class="p-1 rounded hover:bg-rose-500/20 text-gray-400 hover:text-rose-400">
-                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
-              </button>
-            </div>
-          </div>
-        `;
-      }).join('');
+      const el = document.getElementById("chat-list");
+      el.innerHTML = "";
+      chats.forEach(c => {
+        const div = document.createElement("div");
+        div.className = "chat-item" + (c.id === activeChatId ? " active" : "");
+        div.textContent = c.title;
+        div.onclick = () => { activeChatId = c.id; renderChatList(); renderMessages(); };
+        el.appendChild(div);
+      });
     }
 
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    // ===== ATTACHMENTS =====
+    function handleImage(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => { attachedImage = { name: file.name, dataUrl: reader.result }; renderAttachments(); };
+      reader.readAsDataURL(file);
+    }
+    async function handleDoc(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      attachedDocName = file.name;
+      const form = new FormData();
+      form.append("file", file);
+      try {
+        const res = await fetch("/upload_doc", { method: "POST", body: form });
+        const data = await res.json();
+        attachedDocText = data.text || data.content || "";
+      } catch {
+        attachedDocText = await file.text().catch(() => "");
+      }
+      renderAttachments();
+    }
+    function renderAttachments() {
+      const bar = document.getElementById("attach-bar");
+      bar.innerHTML = "";
+      if (attachedImage) {
+        bar.innerHTML += `<div class="attach-chip">🖼 ${attachedImage.name} <button onclick="attachedImage=null;renderAttachments()">×</button></div>`;
+      }
+      if (attachedDocName) {
+        bar.innerHTML += `<div class="attach-chip">📄 ${attachedDocName} <button onclick="attachedDocName='';attachedDocText='';renderAttachments()">×</button></div>`;
+      }
+    }
+
+    // ===== RENDER MESSAGES + COPY BUTTONS =====
+    function escapeHtml(s) {
+      return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+    function formatMessageWithCopy(text) {
+      const parts = [];
+      const regex = /```(\w+)?\n([\s\S]*?)```/g;
+      let last = 0, match;
+      while ((match = regex.exec(text)) !== null) {
+        if (match.index > last) {
+          parts.push(`<div>${escapeHtml(text.slice(last, match.index)).replace(/\n/g, "<br>")}</div>`);
+        }
+        const lang = match[1] || "code";
+        const code = match[2];
+        const id = "code_" + Math.random().toString(36).slice(2, 9);
+        const canPreview = lang.toLowerCase() === "html" || code.includes("<html") || code.includes("<body");
+        parts.push(`
+          <div class="code-card">
+            <div class="code-header">
+              <span>${escapeHtml(lang)}</span>
+              <div class="code-actions">
+                ${canPreview ? `<button class="code-btn" onclick="openInCanvas('${id}')">Open in Canvas</button>` : ""}
+                <button class="code-btn" onclick="copyCode('${id}', this)">Copy</button>
+              </div>
+            </div>
+            <pre><code id="${id}">${escapeHtml(code)}</code></pre>
+          </div>
+        `);
+        last = regex.lastIndex;
+      }
+      if (last < text.length) {
+        parts.push(`<div>${escapeHtml(text.slice(last)).replace(/\n/g, "<br>")}</div>`);
+      }
+      return parts.join("");
+    }
+
+    function copyCode(id, btn) {
+      const code = document.getElementById(id).textContent;
+      navigator.clipboard.writeText(code).then(() => {
+        const old = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => btn.textContent = old, 1400);
+      });
+    }
+    function copyRawMessage(idx, btn) {
+      const chat = getActiveChat();
+      if (!chat || !chat.messages[idx]) return;
+      navigator.clipboard.writeText(chat.messages[idx].content).then(() => {
+        btn.textContent = "Copied!";
+        setTimeout(() => btn.textContent = "Copy All", 1400);
+      });
     }
 
     function renderMessages() {
-      const container = document.getElementById('messagesContainer');
       const chat = getActiveChat();
-      if (!chat || chat.messages.length === 0) {
-        container.innerHTML = `
-          <div class="h-full flex flex-col items-center justify-center text-center py-16">
-            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-amberGold/20 to-electricTeal/20 border border-white/10 flex items-center justify-center mb-4">
-              <svg class="w-7 h-7 text-amberGold" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 2L20.5 7V17L12 22L3.5 17V7L12 2Z" />
-              </svg>
-            </div>
-            <h2 class="text-xl font-semibold text-white">Ready when you are, Fernando.</h2>
-            <p class="text-xs text-gray-400 mt-1.5 max-w-md">Use <span class="text-amberGold">Churky Core</span> for writing, memory, and search — or switch to <span class="text-electricTeal">Code Studio</span> to build live apps in the Canvas.</p>
-          </div>
-        `;
+      const box = document.getElementById("messages");
+      box.innerHTML = "";
+      if (!chat || !chat.messages.length) {
+        box.innerHTML = `<div class="msg msg-ai"><div class="msg-meta"><strong>Churky</strong><span>Ready</span></div>Hey! Switch between <strong>Churky Core</strong> and <strong>Code Studio</strong> on the left. Every code block comes with a 1-click <strong>Copy</strong> button and live Canvas preview.</div>`;
         return;
       }
-
-      container.innerHTML = chat.messages.map((m, idx) => {
-        if (m.role === 'user') {
-          return `
-            <div class="flex justify-end msg-animate">
-              <div class="max-w-[82%] bg-white/[0.06] border border-white/10 text-gray-100 rounded-2xl rounded-tr-sm px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap">${escapeHtml(m.text)}</div>
-            </div>
-          `;
+      chat.messages.forEach((m, idx) => {
+        const div = document.createElement("div");
+        div.className = "msg " + (m.role === "user" ? "msg-user" : "msg-ai");
+        if (m.role === "user") {
+          div.innerHTML = `<div class="msg-meta"><strong>You</strong></div>${escapeHtml(m.content).replace(/\n/g, "<br>")}`;
         } else {
-          const isCode = m.engine === 'code';
-          const codeBlock = m.code ? `
-            <div class="mt-3 rounded-xl overflow-hidden border border-white/10 bg-[#080A0D]">
-              <div class="px-3 py-1.5 bg-surface border-b border-borderSubtle flex items-center justify-between">
-                <span class="text-[11px] font-mono text-electricTeal">${escapeHtml(m.codeLang || 'CODE')}</span>
-                <button onclick="openCodeInCanvas(${idx})" class="text-[11px] font-medium px-2.5 py-0.5 rounded-md bg-electricTeal/20 text-electricTeal hover:bg-electricTeal/30 transition">Open in Canvas</button>
-              </div>
-              <pre class="p-3 text-[11px] font-mono text-gray-300 overflow-x-auto max-h-56">${escapeHtml(m.code)}</pre>
-            </div>
-          ` : '';
-
-          return `
-            <div class="flex items-start gap-3 msg-animate">
-              <div class="w-8 h-8 rounded-xl shrink-0 flex items-center justify-center border ${isCode ? 'bg-electricTeal/15 border-electricTeal/30 text-electricTeal' : 'bg-amberGold/15 border-amberGold/30 text-amberGold'}">
-                ${isCode
-                  ? '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l-4 3 4 3m8-6l4 3-4 3"/></svg>'
-                  : '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l1.9 4.5L18.5 9l-4.6 1.5L12 15l-1.9-4.5L5.5 9l4.6-1.5L12 3z"/></svg>'}
-              </div>
-              <div class="flex-1 min-w-0">
-                <div class="text-[11px] font-semibold mb-1 ${isCode ? 'text-electricTeal' : 'text-amberGold'}">${isCode ? 'Code Studio' : 'Churky Core'}</div>
-                <div class="text-sm text-gray-200 leading-relaxed whitespace-pre-wrap">${escapeHtml(m.text)}</div>
-                ${codeBlock}
-                <div class="flex items-center gap-2 mt-2">
-                  <button onclick="copyText(${idx})" class="text-[11px] text-gray-500 hover:text-gray-200 transition flex items-center gap-1">Copy</button>
-                  <button onclick="speakText(${idx})" class="text-[11px] text-gray-500 hover:text-gray-200 transition flex items-center gap-1">Listen</button>
-                </div>
-              </div>
-            </div>
-          `;
+          div.innerHTML = `<div class="msg-meta"><strong>Churky</strong><button class="msg-copy-btn" onclick="copyRawMessage(${idx}, this)">Copy All</button></div>${formatMessageWithCopy(m.content)}`;
         }
-      }).join('');
-
-      container.scrollTop = container.scrollHeight;
-    }
-
-    function copyText(idx) {
-      const msg = getActiveChat().messages[idx];
-      if (!msg) return;
-      navigator.clipboard.writeText(msg.text).then(() => {
-        showToast('Copied to clipboard');
-      }).catch(() => {
-        const ta = document.createElement('textarea');
-        ta.value = msg.text;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        showToast('Copied to clipboard');
+        box.appendChild(div);
       });
+      box.scrollTop = box.scrollHeight;
     }
 
-    function speakText(idx) {
-      const msg = getActiveChat().messages[idx];
-      if (!msg || !('speechSynthesis' in window)) return;
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(msg.text);
-      window.speechSynthesis.speak(u);
-      showToast('Reading aloud...');
+    // ===== SEND MESSAGE =====
+    function handleKey(e) {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
     }
-
-    /* ============================================================
-       LIVE BACKEND /chat + CODE EXTRACTION
-    ============================================================ */
-    function extractCodeBlock(replyText) {
-      const match = replyText.match(/```(\w+)?\s*\n([\s\S]*?)```/);
-      if (!match) return { text: replyText, code: null, codeLang: null };
-      const lang = (match[1] || 'html').toUpperCase();
-      const code = match[2].trim();
-      const cleaned = replyText.replace(match[0], '').trim() || 'Generated code is ready in the Live Canvas.';
-      return { text: cleaned, code, codeLang: lang };
-    }
-
-    function handleComposerKey(e) {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        sendMessage();
-      }
-    }
-
     async function sendMessage() {
-      const input = document.getElementById('promptInput');
-      const raw = input.value.trim();
-      if (!raw && !state.attachment) return;
+      const input = document.getElementById("prompt-input");
+      const text = input.value.trim();
+      if (!text && !attachedImage && !attachedDocText) return;
 
-      const lower = raw.toLowerCase();
-      input.value = '';
-      autoResize(input);
-
-      // Command Shortcuts
-      if (lower === 'switch to local') {
-        document.getElementById('modelSelect').value = 'ollama/qwen2.5:3b';
-        handleModelChange();
-        appendSystemReply('Switched active model to Local Ollama (ollama/qwen2.5:3b).');
-        return;
-      }
-      if (lower === 'switch to api') {
-        document.getElementById('modelSelect').value = 'openrouter/free';
-        handleModelChange();
-        appendSystemReply('Switched active model to OpenRouter Free.');
-        return;
-      }
-      if (lower === 'show memory') {
-        openMemoryModal();
-        appendSystemReply('Opened Memory Manager so you can inspect or edit owner.md, profile.md, and emotions.md.');
-        return;
-      }
-      if (lower === 'lock') {
-        lockWorkspace();
-        return;
-      }
+      const low = text.toLowerCase();
+      if (low === "lock") { input.value = ""; lockWorkspace(); return; }
+      if (low === "show memory") { input.value = ""; openMemoryModal(); return; }
+      if (low === "switch to local") { document.getElementById("model-select").value = "ollama/qwen2.5:3b"; input.value = ""; return; }
+      if (low === "switch to api") { document.getElementById("model-select").value = "llama-3.1-8b-instant"; input.value = ""; return; }
 
       const chat = getActiveChat();
-      const att = state.attachment;
-      clearAttachment();
+      if (chat.messages.length === 0 && text) chat.title = text.slice(0, 32);
 
-      const displayText = att ? `[Attached ${att.kind}: ${att.name}]\n${raw}` : raw;
-      let finalPrompt = raw;
-      if (att && att.text) {
-        finalPrompt = `[DOCUMENT CONTENT: ${att.name}]\n${att.text}\n\n[USER REQUEST]: ${raw || 'Summarize this document.'}`;
-      }
+      let fullPrompt = text;
+      if (attachedDocText) fullPrompt += `\n\n[Attached Document: ${attachedDocName}]\n${attachedDocText.slice(0, 6000)}`;
 
-      if (chat.messages.length === 0) {
-        chat.title = (raw || att?.name || 'New Chat').slice(0, 36);
-        chat.engine = state.engine;
-      }
-
-      chat.messages.push({ role: 'user', text: displayText, timestamp: Date.now() });
-      saveChats();
+      chat.messages.push({ role: "user", content: text || "[Attached file]" });
+      input.value = "";
+      const imgPayload = attachedImage ? attachedImage.dataUrl : null;
+      attachedImage = null; attachedDocName = ""; attachedDocText = "";
+      renderAttachments();
       renderChatList();
       renderMessages();
 
-      // Typing indicator
-      const container = document.getElementById('messagesContainer');
-      const typingId = 'typing_' + Date.now();
-      container.insertAdjacentHTML('beforeend', `
-        <div id="${typingId}" class="flex items-center gap-3 text-xs text-gray-500">
-          <div class="w-8 h-8 rounded-xl bg-white/5 flex items-center justify-center">
-            <span class="typing-dot w-1.5 h-1.5 rounded-full bg-amberGold mr-0.5"></span>
-            <span class="typing-dot w-1.5 h-1.5 rounded-full bg-amberGold mr-0.5"></span>
-            <span class="typing-dot w-1.5 h-1.5 rounded-full bg-amberGold"></span>
-          </div>
-          <span>${state.searchOn ? 'Searching the web...' : (state.engine === 'code' ? 'Code Studio is building...' : 'Churky Core is thinking...')}</span>
-        </div>
-      `);
-      container.scrollTop = container.scrollHeight;
+      document.getElementById("status-text").textContent = "Thinking...";
+      const model = document.getElementById("model-select").value;
+      const systemHint = currentMode === "code"
+        ? "You are Churky Code Studio, a senior full-stack engineer. Return clean, complete, runnable code inside markdown code blocks."
+        : "You are Churky Core, a sharp, helpful personal AI assistant.";
 
       try {
-        // Optional live web search
-        if (state.searchOn && raw) {
-          try {
-            const sRes = await fetch(`${API_BASE}/web_search?query=${encodeURIComponent(raw)}`);
-            const sData = await sRes.json();
-            if (sData.context) {
-              finalPrompt = `[WEB SEARCH RESULTS]:\n${sData.context}\n\n[USER QUESTION]: ${finalPrompt}`;
-            }
-          } catch (e) {
-            logConsole('[Search] Web search failed: ' + e.message);
-          }
-        }
-
-        const res = await fetch(`${API_BASE}/chat`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+        const res = await fetch("/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            message: finalPrompt,
-            original_message: raw,
-            chat_id: chat.id,
-            image_base64: att?.base64 || null,
-            model: state.model,
-            engine: state.engine,
-            search: state.searchOn,
-            think: state.thinkOn
+            message: fullPrompt,
+            prompt: fullPrompt,
+            model,
+            mode: currentMode,
+            system: systemHint,
+            search: useSearch,
+            image: imgPayload
           })
         });
-
         const data = await res.json();
-        const tEl = document.getElementById(typingId);
-        if (tEl) tEl.remove();
+        const reply = data.reply || data.response || data.message || JSON.stringify(data);
+        chat.messages.push({ role: "assistant", content: reply });
 
-        if (!res.ok) throw new Error(data.detail || `Server error (${res.status})`);
-
-        const parsed = extractCodeBlock(data.reply || '');
-        const replyMsg = {
-          role: 'assistant',
-          engine: state.engine,
-          text: parsed.text,
-          code: parsed.code,
-          codeLang: parsed.codeLang,
-          timestamp: Date.now()
-        };
-
-        chat.messages.push(replyMsg);
-        saveChats();
-        renderMessages();
-
-        if (parsed.code) {
-          state.canvasCode = parsed.code;
-          document.getElementById('canvasCodeEditor').value = parsed.code;
-          document.getElementById('canvasFilename').textContent = parsed.codeLang === 'HTML' ? 'app.html' : `snippet.${(parsed.codeLang || 'txt').toLowerCase()}`;
-          refreshCanvasPreview();
-          switchCanvasTab(parsed.codeLang === 'HTML' || parsed.code.includes('<html') ? 'preview' : 'code');
-          toggleCanvas(true);
-          logConsole(`[Code Studio] Loaded ${parsed.codeLang || 'CODE'} artifact into Canvas.`);
+        const htmlMatch = reply.match(/```html\n([\s\S]*?)```/i);
+        if (currentMode === "code" && htmlMatch) {
+          showCanvas(htmlMatch[1]);
         }
       } catch (err) {
-        const tEl = document.getElementById(typingId);
-        if (tEl) tEl.remove();
-        appendSystemReply('Connection error: ' + err.message);
-        logConsole('[Error] ' + err.message);
+        chat.messages.push({ role: "assistant", content: "Connection error: " + err.message });
       }
+      document.getElementById("status-text").textContent = "Ready";
+      saveChats(); renderMessages();
     }
 
-    function appendSystemReply(text) {
-      const chat = getActiveChat();
-      chat.messages.push({ role: 'assistant', engine: state.engine, text, code: null, timestamp: Date.now() });
-      saveChats();
-      renderMessages();
+    // ===== CANVAS =====
+    function openInCanvas(id) {
+      const code = document.getElementById(id).textContent;
+      showCanvas(code);
     }
-
-    /* ============================================================
-       CANVAS PANEL
-    ============================================================ */
-    function toggleCanvas(forceState) {
-      const panel = document.getElementById('canvasPanel');
-      state.canvasOpen = typeof forceState === 'boolean' ? forceState : !state.canvasOpen;
-      panel.classList.toggle('hidden', !state.canvasOpen);
+    function showCanvas(code) {
+      document.getElementById("canvas-pane").classList.add("open");
+      document.getElementById("canvas-code").value = code;
+      document.getElementById("canvas-frame").srcdoc = code;
     }
-
-    function openCodeInCanvas(msgIdx) {
-      const msg = getActiveChat().messages[msgIdx];
-      if (!msg || !msg.code) return;
-      state.canvasCode = msg.code;
-      document.getElementById('canvasCodeEditor').value = msg.code;
-      refreshCanvasPreview();
-      switchCanvasTab(msg.codeLang === 'HTML' || msg.code.includes('<html') ? 'preview' : 'code');
-      toggleCanvas(true);
+    function updateCanvasPreview() {
+      document.getElementById("canvas-frame").srcdoc = document.getElementById("canvas-code").value;
     }
-
-    function switchCanvasTab(tab) {
-      document.getElementById('canvasPreviewWrap').classList.toggle('hidden', tab !== 'preview');
-      document.getElementById('canvasCodeWrap').classList.toggle('hidden', tab !== 'code');
-      document.getElementById('canvasConsoleWrap').classList.toggle('hidden', tab !== 'console');
-
-      ['Preview', 'Code', 'Console'].forEach(name => {
-        const el = document.getElementById('tab' + name);
-        const active = name.toLowerCase() === tab;
-        el.className = active
-          ? 'px-2.5 py-1 rounded-md text-xs font-medium bg-electricTeal/20 text-electricTeal transition'
-          : 'px-2.5 py-1 rounded-md text-xs font-medium text-gray-400 hover:text-white transition';
-      });
+    function toggleCanvasView() {
+      const frame = document.getElementById("canvas-frame");
+      const editor = document.getElementById("canvas-code");
+      const showingCode = editor.style.display === "block";
+      editor.style.display = showingCode ? "none" : "block";
+      frame.style.display = showingCode ? "block" : "none";
     }
-
-    function setCanvasViewport(mode) {
-      const iframe = document.getElementById('canvasIframe');
-      if (mode === 'mobile') {
-        iframe.style.width = '390px';
-        iframe.style.maxWidth = '100%';
-      } else {
-        iframe.style.width = '100%';
-      }
-    }
-
-    function refreshCanvasPreview() {
-      const iframe = document.getElementById('canvasIframe');
-      iframe.srcdoc = document.getElementById('canvasCodeEditor').value || state.canvasCode;
-    }
-
-    function syncCodeToPreview() {
-      state.canvasCode = document.getElementById('canvasCodeEditor').value;
-      clearTimeout(window._syncTimer);
-      window._syncTimer = setTimeout(refreshCanvasPreview, 450);
-    }
-
     function copyCanvasCode() {
-      const code = document.getElementById('canvasCodeEditor').value;
-      navigator.clipboard.writeText(code).then(() => showToast('Canvas code copied'));
+      navigator.clipboard.writeText(document.getElementById("canvas-code").value);
     }
-
-    function downloadCanvasCode() {
-      const blob = new Blob([document.getElementById('canvasCodeEditor').value], { type: 'text/html' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = document.getElementById('canvasFilename').textContent || 'churky_canvas_app.html';
+    function downloadCanvas() {
+      const blob = new Blob([document.getElementById("canvas-code").value], { type: "text/html" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "churky_canvas.html";
       a.click();
-      URL.revokeObjectURL(url);
-      showToast('Downloaded Canvas file');
     }
+    function closeCanvas() { document.getElementById("canvas-pane").classList.remove("open"); }
 
-    function logConsole(line) {
-      const out = document.getElementById('consoleOutput');
-      const div = document.createElement('div');
-      div.textContent = line;
-      out.appendChild(div);
+    // ===== MEMORY MANAGER =====
+    function openMemoryModal() {
+      document.getElementById("memory-modal").classList.add("open");
+      loadMemoryFile();
     }
-
-    /* ============================================================
-       MEMORY MANAGER (/memory), EXPORT & LOCK SCREEN (/auth/verify)
-    ============================================================ */
-    async function loadMemoryFromServer() {
+    function closeMemoryModal() { document.getElementById("memory-modal").classList.remove("open"); }
+    async function loadMemoryFile() {
+      const file = document.getElementById("mem-file-select").value;
       try {
-        const res = await fetch(`${API_BASE}/memory`);
+        const res = await fetch(`/memory/${file}`);
         if (res.ok) {
           const data = await res.json();
-          state.memory = { ...state.memory, ...data };
+          document.getElementById("mem-editor").value = data.content || "";
+          return;
         }
       } catch {}
+      document.getElementById("mem-editor").value = localStorage.getItem("mem_" + file) || "";
     }
-
-    async function openMemoryModal() {
-      await loadMemoryFromServer();
-      document.getElementById('memoryModal').classList.remove('hidden');
-      selectMemoryTab(state.activeMemoryTab);
-    }
-
-    function closeMemoryModal() {
-      document.getElementById('memoryModal').classList.add('hidden');
-    }
-
-    function selectMemoryTab(file) {
-      state.activeMemoryTab = file;
-      const map = { 'owner.md': 'memTabOwner', 'profile.md': 'memTabProfile', 'emotions.md': 'memTabEmotions' };
-      Object.entries(map).forEach(([k, id]) => {
-        document.getElementById(id).className = k === file
-          ? 'px-3 py-2 text-xs font-mono border-b-2 border-amberGold text-amberGold'
-          : 'px-3 py-2 text-xs font-mono border-b-2 border-transparent text-gray-400 hover:text-gray-200';
-      });
-      document.getElementById('memoryTextarea').value = state.memory[file] || '';
-    }
-
-    async function saveMemory() {
-      const content = document.getElementById('memoryTextarea').value;
-      state.memory[state.activeMemoryTab] = content;
+    async function saveMemoryFile() {
+      const file = document.getElementById("mem-file-select").value;
+      const content = document.getElementById("mem-editor").value;
+      localStorage.setItem("mem_" + file, content);
       try {
-        localStorage.setItem(STORAGE_KEYS.memory, JSON.stringify(state.memory));
-      } catch {}
-
-      const hint = document.getElementById('memorySavedHint');
-      try {
-        const res = await fetch(`${API_BASE}/memory`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ filename: state.activeMemoryTab, content })
+        await fetch(`/memory/${file}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content })
         });
-        hint.textContent = res.ok ? 'Saved to server & browser' : 'Saved locally (server error)';
-      } catch {
-        hint.textContent = 'Saved locally (offline)';
-      }
-      hint.classList.remove('opacity-0');
-      setTimeout(() => hint.classList.add('opacity-0'), 1800);
+      } catch {}
+      closeMemoryModal();
     }
 
-    function exportAllLogs() {
-      const payload = { exportedAt: new Date().toISOString(), owner: 'Fernando Marcos Pérez', chats: state.chats, memory: state.memory };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'churky_backup_logs.json';
+    function exportChats() {
+      const blob = new Blob([JSON.stringify(chats, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "churky_chats_backup.json";
       a.click();
-      URL.revokeObjectURL(url);
-      showToast('Exported churky_backup_logs.json');
     }
-
-    function lockWorkspace() {
-      document.getElementById('lockScreen').classList.remove('hidden');
-      document.getElementById('passphraseInput').value = '';
-      document.getElementById('lockError').classList.add('hidden');
-      setTimeout(() => document.getElementById('passphraseInput').focus(), 100);
-    }
-
-    async function unlockWorkspace() {
-      const val = document.getElementById('passphraseInput').value;
-      try {
-        const res = await fetch(`${API_BASE}/auth/verify`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ passphrase: val })
-        });
-        if (res.ok) {
-          document.getElementById('lockScreen').classList.add('hidden');
-          showToast('Workspace unlocked');
-          return;
-        }
-      } catch {
-        if (val === 'churky123') {
-          document.getElementById('lockScreen').classList.add('hidden');
-          showToast('Workspace unlocked (offline mode)');
-          return;
-        }
-      }
-      document.getElementById('lockError').classList.remove('hidden');
-    }
-
-    window.addEventListener('DOMContentLoaded', init);
   </script>
 </body>
 </html>
