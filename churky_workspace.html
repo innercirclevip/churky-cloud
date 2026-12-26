@@ -7,15 +7,16 @@
   <link rel="icon" type="image/png" href="/icon.png" />
   <style>
     :root {
-      --bg-main: #09090b;
-      --bg-panel: #111318;
-      --bg-card: #161922;
-      --text-main: #f4f4f5;
-      --text-muted: #9ca3af;
-      --accent-green: #4ade80;
-      --accent-green-dark: #16a34a;
-      --accent-amber: #f59e0b;
-      --border: rgba(74, 222, 128, 0.16);
+      --bg-main: #070709;
+      --bg-panel: #101014;
+      --bg-card: #17171d;
+      --text-main: #fffdf5;
+      --text-muted: #b5ad98;
+      --gold-bright: #ffd700;
+      --gold-mid: #facc15;
+      --gold-deep: #f59e0b;
+      --gold-glow: rgba(255, 215, 0, 0.35);
+      --border: rgba(255, 215, 0, 0.28);
       --danger: #ef4444;
     }
 
@@ -23,19 +24,22 @@
 
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: radial-gradient(circle at top right, rgba(74, 222, 128, 0.08), transparent 45%), var(--bg-main);
+      background:
+        radial-gradient(circle at top right, rgba(255, 215, 0, 0.14), transparent 42%),
+        radial-gradient(circle at bottom left, rgba(245, 158, 11, 0.08), transparent 40%),
+        var(--bg-main);
       color: var(--text-main);
       height: 100vh;
       overflow: hidden;
       display: flex;
     }
 
-    /* ===== DOG SPLASH ANIMATION ===== */
+    /* ===== DOG SPLASH ANIMATION (GOLDEN GLOW) ===== */
     #dog-splash {
       position: fixed;
       inset: 0;
       z-index: 9999;
-      background: radial-gradient(circle at center, #111827 0%, #09090b 100%);
+      background: radial-gradient(circle at center, #1c180c 0%, #070709 100%);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -48,20 +52,22 @@
       pointer-events: none;
     }
     .splash-dog {
-      width: 96px;
-      height: 96px;
+      width: 100px;
+      height: 100px;
       object-fit: contain;
       border-radius: 50%;
+      border: 2px solid var(--gold-bright);
       animation: dogDash 1.4s ease-in-out forwards;
-      filter: drop-shadow(0 0 20px rgba(74, 222, 128, 0.55));
+      filter: drop-shadow(0 0 26px rgba(255, 215, 0, 0.7));
     }
     .splash-title {
-      color: var(--accent-green);
-      font-size: 1.1rem;
-      font-weight: 700;
-      letter-spacing: 0.1em;
-      margin-top: 14px;
+      color: var(--gold-bright);
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      margin-top: 16px;
       text-transform: uppercase;
+      text-shadow: 0 0 14px rgba(255, 215, 0, 0.45);
     }
     @keyframes dogDash {
       0%   { transform: translateX(-100vw) rotate(-10deg); opacity: 0; }
@@ -76,8 +82,8 @@
       position: fixed;
       inset: 0;
       z-index: 9000;
-      background: rgba(9, 9, 11, 0.96);
-      backdrop-filter: blur(16px);
+      background: rgba(7, 7, 9, 0.96);
+      backdrop-filter: blur(18px);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -87,38 +93,39 @@
       width: 92%;
       max-width: 390px;
       background: var(--bg-panel);
-      border: 1px solid rgba(245, 158, 11, 0.35);
-      border-radius: 16px;
+      border: 1px solid var(--gold-bright);
+      border-radius: 18px;
       padding: 28px;
       text-align: center;
-      box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+      box-shadow: 0 0 40px rgba(255, 215, 0, 0.18), 0 20px 50px rgba(0,0,0,0.75);
     }
     .lock-badge {
-      width: 56px;
-      height: 56px;
+      width: 58px;
+      height: 58px;
       margin: 0 auto 14px;
       border-radius: 14px;
-      background: rgba(245, 158, 11, 0.15);
-      border: 1px solid rgba(245, 158, 11, 0.45);
+      background: rgba(255, 215, 0, 0.14);
+      border: 1px solid var(--gold-bright);
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 24px;
+      box-shadow: 0 0 18px rgba(255, 215, 0, 0.25);
     }
-    .lock-card h2 { font-size: 1.35rem; margin-bottom: 6px; }
+    .lock-card h2 { font-size: 1.4rem; margin-bottom: 6px; color: var(--gold-bright); }
     .lock-card p { font-size: 0.88rem; color: var(--text-muted); margin-bottom: 18px; }
     .lock-input {
       width: 100%;
       padding: 12px 14px;
       border-radius: 10px;
-      border: 1px solid rgba(255,255,255,0.12);
-      background: #09090b;
+      border: 1px solid rgba(255, 215, 0, 0.28);
+      background: #070709;
       color: var(--text-main);
       font-size: 0.95rem;
       margin-bottom: 10px;
       outline: none;
     }
-    .lock-input:focus { border-color: var(--accent-amber); }
+    .lock-input:focus { border-color: var(--gold-bright); box-shadow: 0 0 0 2px rgba(255,215,0,0.2); }
     .lock-error {
       color: var(--danger);
       font-size: 0.82rem;
@@ -130,17 +137,18 @@
       padding: 12px;
       border: none;
       border-radius: 10px;
-      background: linear-gradient(135deg, #f59e0b, #d97706);
-      color: #111;
-      font-weight: 700;
-      font-size: 0.95rem;
+      background: linear-gradient(135deg, #ffd700, #f59e0b);
+      color: #141002;
+      font-weight: 800;
+      font-size: 0.96rem;
       cursor: pointer;
+      box-shadow: 0 0 20px rgba(255, 215, 0, 0.35);
     }
 
     /* ===== LAYOUT ===== */
     .sidebar {
-      width: 260px;
-      background: rgba(17, 19, 24, 0.94);
+      width: 265px;
+      background: rgba(16, 16, 20, 0.95);
       border-right: 1px solid var(--border);
       display: flex;
       flex-direction: column;
@@ -152,29 +160,30 @@
       align-items: center;
       gap: 10px;
       padding: 4px 6px 14px;
-      border-bottom: 1px solid rgba(255,255,255,0.06);
+      border-bottom: 1px solid rgba(255,215,0,0.14);
       margin-bottom: 12px;
     }
     .brand img {
-      width: 34px;
-      height: 34px;
+      width: 36px;
+      height: 36px;
       border-radius: 50%;
-      border: 1px solid var(--accent-green);
+      border: 2px solid var(--gold-bright);
+      box-shadow: 0 0 12px rgba(255,215,0,0.4);
     }
-    .brand-title { font-weight: 700; font-size: 1rem; color: var(--accent-green); }
+    .brand-title { font-weight: 800; font-size: 1.05rem; color: var(--gold-bright); }
     .brand-sub { font-size: 0.72rem; color: var(--text-muted); }
 
     .btn-primary {
       width: 100%;
-      padding: 10px;
+      padding: 11px;
       border: none;
       border-radius: 10px;
-      background: linear-gradient(135deg, #4ade80, #22c55e);
-      color: #052e16;
-      font-weight: 700;
+      background: linear-gradient(135deg, #ffd700, #f59e0b);
+      color: #141002;
+      font-weight: 800;
       cursor: pointer;
       margin-bottom: 12px;
-      box-shadow: 0 0 12px rgba(74, 222, 128, 0.25);
+      box-shadow: 0 0 16px rgba(255, 215, 0, 0.32);
     }
 
     .mode-switch {
@@ -185,19 +194,20 @@
     }
     .mode-btn {
       text-align: left;
-      padding: 9px 11px;
+      padding: 10px 12px;
       border-radius: 9px;
       background: transparent;
-      border: 1px solid rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.09);
       color: var(--text-muted);
       cursor: pointer;
       font-size: 0.85rem;
-      font-weight: 600;
+      font-weight: 700;
     }
     .mode-btn.active {
-      background: rgba(74, 222, 128, 0.12);
-      border-color: var(--accent-green);
-      color: var(--accent-green);
+      background: rgba(255, 215, 0, 0.14);
+      border-color: var(--gold-bright);
+      color: var(--gold-bright);
+      box-shadow: inset 0 0 12px rgba(255,215,0,0.08);
     }
 
     .chat-list {
@@ -218,12 +228,12 @@
       text-overflow: ellipsis;
     }
     .chat-item:hover, .chat-item.active {
-      background: rgba(255,255,255,0.06);
-      color: var(--text-main);
+      background: rgba(255, 215, 0, 0.12);
+      color: var(--gold-bright);
     }
 
     .sidebar-footer {
-      border-top: 1px solid rgba(255,255,255,0.06);
+      border-top: 1px solid rgba(255,215,0,0.14);
       padding-top: 10px;
       display: flex;
       flex-direction: column;
@@ -232,14 +242,15 @@
     .util-btn {
       padding: 8px 10px;
       border-radius: 8px;
-      border: 1px solid rgba(255,255,255,0.09);
+      border: 1px solid rgba(255,215,0,0.2);
       background: var(--bg-card);
       color: var(--text-main);
       font-size: 0.8rem;
+      font-weight: 600;
       cursor: pointer;
       text-align: left;
     }
-    .util-btn:hover { border-color: var(--accent-green); }
+    .util-btn:hover { border-color: var(--gold-bright); color: var(--gold-bright); }
 
     /* ===== MAIN AREA ===== */
     .main {
@@ -249,8 +260,8 @@
       min-width: 0;
     }
     .top-bar {
-      height: 56px;
-      background: rgba(17, 19, 24, 0.9);
+      height: 58px;
+      background: rgba(16, 16, 20, 0.92);
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
@@ -260,20 +271,26 @@
     }
     .status-pill {
       font-size: 0.78rem;
-      padding: 4px 10px;
+      padding: 5px 12px;
       border-radius: 999px;
-      background: rgba(74, 222, 128, 0.12);
-      color: var(--accent-green);
-      border: 1px solid rgba(74, 222, 128, 0.35);
-      font-weight: 600;
+      background: rgba(255, 215, 0, 0.15);
+      color: var(--gold-bright);
+      border: 1px solid var(--gold-bright);
+      font-weight: 700;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
     .model-select {
       background: var(--bg-card);
-      color: var(--text-main);
-      border: 1px solid rgba(255,255,255,0.14);
+      color: var(--gold-bright);
+      border: 1px solid rgba(255, 215, 0, 0.35);
       padding: 6px 10px;
       border-radius: 8px;
       font-size: 0.82rem;
+      font-weight: 600;
       outline: none;
     }
 
@@ -296,9 +313,33 @@
       flex-direction: column;
       gap: 14px;
     }
+
+    /* ===== WELCOME / QUICK STRUCTURE HUB ===== */
+    .welcome-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .welcome-card {
+      background: rgba(255, 215, 0, 0.06);
+      border: 1px solid rgba(255, 215, 0, 0.25);
+      border-radius: 10px;
+      padding: 12px;
+      cursor: pointer;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .welcome-card:hover {
+      border-color: var(--gold-bright);
+      transform: translateY(-2px);
+      background: rgba(255, 215, 0, 0.11);
+    }
+    .welcome-card strong { color: var(--gold-bright); display: block; margin-bottom: 4px; font-size: 0.86rem; }
+    .welcome-card span { color: var(--text-muted); font-size: 0.77rem; }
+
     .msg {
       max-width: 860px;
-      padding: 13px 16px;
+      padding: 14px 16px;
       border-radius: 12px;
       line-height: 1.55;
       font-size: 0.92rem;
@@ -306,18 +347,18 @@
     }
     .msg-user {
       align-self: flex-end;
-      background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(245, 158, 11, 0.08));
-      border: 1px solid rgba(245, 158, 11, 0.35);
+      background: linear-gradient(135deg, rgba(255, 215, 0, 0.24), rgba(245, 158, 11, 0.12));
+      border: 1px solid rgba(255, 215, 0, 0.55);
     }
     .msg-ai {
       align-self: flex-start;
-      background: rgba(255, 255, 255, 0.03);
-      border-left: 3px solid var(--accent-green);
+      background: rgba(255, 255, 255, 0.035);
+      border-left: 3px solid var(--gold-bright);
       width: 100%;
     }
     .msg-meta {
       font-size: 0.72rem;
-      color: var(--text-muted);
+      color: var(--gold-mid);
       margin-bottom: 6px;
       display: flex;
       justify-content: space-between;
@@ -325,55 +366,55 @@
     }
     .msg-copy-btn {
       background: transparent;
-      border: 1px solid rgba(255,255,255,0.14);
-      color: var(--text-muted);
+      border: 1px solid rgba(255,215,0,0.3);
+      color: var(--gold-bright);
       font-size: 0.7rem;
-      padding: 2px 7px;
+      padding: 2px 8px;
       border-radius: 5px;
       cursor: pointer;
     }
-    .msg-copy-btn:hover { color: var(--accent-green); border-color: var(--accent-green); }
+    .msg-copy-btn:hover { background: var(--gold-bright); color: #141002; }
 
     /* ===== CODE BLOCK WITH COPY BUTTON ===== */
     .code-card {
       margin: 10px 0;
       border-radius: 10px;
       overflow: hidden;
-      border: 1px solid rgba(74, 222, 128, 0.25);
-      background: #0a0c10;
+      border: 1px solid rgba(255, 215, 0, 0.35);
+      background: #0b0a07;
     }
     .code-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding: 6px 12px;
-      background: #141821;
-      border-bottom: 1px solid rgba(255,255,255,0.06);
+      background: #1a160c;
+      border-bottom: 1px solid rgba(255,215,0,0.18);
       font-size: 0.75rem;
-      color: var(--text-muted);
+      color: var(--gold-mid);
     }
     .code-actions { display: flex; gap: 6px; }
     .code-btn {
-      background: rgba(74, 222, 128, 0.12);
-      color: var(--accent-green);
-      border: 1px solid rgba(74, 222, 128, 0.35);
+      background: rgba(255, 215, 0, 0.14);
+      color: var(--gold-bright);
+      border: 1px solid rgba(255, 215, 0, 0.45);
       border-radius: 6px;
-      padding: 3px 9px;
+      padding: 3px 10px;
       font-size: 0.72rem;
-      font-weight: 600;
+      font-weight: 700;
       cursor: pointer;
     }
-    .code-btn:hover { background: var(--accent-green); color: #052e16; }
+    .code-btn:hover { background: var(--gold-bright); color: #141002; }
     pre {
       padding: 12px;
       overflow-x: auto;
       font-family: "Cascadia Code", "Fira Code", Consolas, monospace;
       font-size: 0.84rem;
       line-height: 1.45;
-      color: #e2e8f0;
+      color: #fefce8;
     }
 
-    /* ===== ATTACHMENTS PREVIEW ===== */
+    /* ===== ATTACHMENTS ===== */
     .attach-bar {
       display: flex;
       flex-wrap: wrap;
@@ -385,10 +426,11 @@
       align-items: center;
       gap: 6px;
       background: var(--bg-card);
-      border: 1px solid rgba(245, 158, 11, 0.4);
+      border: 1px solid var(--gold-bright);
       padding: 4px 10px;
       border-radius: 999px;
       font-size: 0.76rem;
+      color: var(--gold-bright);
     }
     .attach-chip button {
       background: none;
@@ -400,7 +442,7 @@
 
     /* ===== COMPOSER ===== */
     .composer {
-      background: rgba(17, 19, 24, 0.94);
+      background: rgba(16, 16, 20, 0.96);
       border-top: 1px solid var(--border);
       padding: 12px 18px;
     }
@@ -413,17 +455,18 @@
     }
     .tool-btn {
       background: var(--bg-card);
-      border: 1px solid rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,215,0,0.22);
       color: var(--text-muted);
-      padding: 4px 10px;
+      padding: 5px 10px;
       border-radius: 7px;
       font-size: 0.76rem;
+      font-weight: 600;
       cursor: pointer;
     }
-    .tool-btn.active {
-      border-color: var(--accent-green);
-      color: var(--accent-green);
-      background: rgba(74, 222, 128, 0.12);
+    .tool-btn:hover, .tool-btn.active {
+      border-color: var(--gold-bright);
+      color: var(--gold-bright);
+      background: rgba(255, 215, 0, 0.14);
     }
     .composer-row {
       display: flex;
@@ -432,8 +475,8 @@
     }
     #prompt-input {
       flex: 1;
-      background: #09090b;
-      border: 1px solid rgba(255,255,255,0.14);
+      background: #070709;
+      border: 1px solid rgba(255,215,0,0.3);
       border-radius: 10px;
       padding: 11px 13px;
       color: var(--text-main);
@@ -444,23 +487,24 @@
       outline: none;
       font-family: inherit;
     }
-    #prompt-input:focus { border-color: var(--accent-green); }
+    #prompt-input:focus { border-color: var(--gold-bright); box-shadow: 0 0 0 2px rgba(255,215,0,0.18); }
     .send-btn {
-      padding: 11px 18px;
+      padding: 11px 20px;
       border: none;
       border-radius: 10px;
-      background: linear-gradient(135deg, #4ade80, #22c55e);
-      color: #052e16;
-      font-weight: 700;
+      background: linear-gradient(135deg, #ffd700, #f59e0b);
+      color: #141002;
+      font-weight: 800;
       cursor: pointer;
       height: 44px;
+      box-shadow: 0 0 16px rgba(255, 215, 0, 0.35);
     }
 
     /* ===== CANVAS SPLIT PANEL ===== */
     .canvas-pane {
       width: 46%;
       border-left: 1px solid var(--border);
-      background: #0d1016;
+      background: #0d0c09;
       display: none;
       flex-direction: column;
     }
@@ -468,11 +512,12 @@
     .canvas-header {
       height: 46px;
       padding: 0 12px;
-      border-bottom: 1px solid rgba(255,255,255,0.08);
+      border-bottom: 1px solid rgba(255,215,0,0.2);
       display: flex;
       align-items: center;
       justify-content: space-between;
       font-size: 0.82rem;
+      color: var(--gold-bright);
     }
     .canvas-frame {
       flex: 1;
@@ -483,8 +528,8 @@
     .canvas-code {
       flex: 1;
       width: 100%;
-      background: #090b10;
-      color: #e2e8f0;
+      background: #090806;
+      color: #fefce8;
       border: none;
       padding: 12px;
       font-family: "Cascadia Code", Consolas, monospace;
@@ -494,11 +539,11 @@
       display: none;
     }
 
-    /* ===== MEMORY MODAL ===== */
+    /* ===== MODALS ===== */
     .modal-bg {
       position: fixed;
       inset: 0;
-      background: rgba(0,0,0,0.72);
+      background: rgba(0,0,0,0.78);
       z-index: 8000;
       display: none;
       align-items: center;
@@ -507,26 +552,30 @@
     .modal-bg.open { display: flex; }
     .modal {
       width: 92%;
-      max-width: 680px;
+      max-width: 640px;
       background: var(--bg-panel);
-      border: 1px solid var(--border);
+      border: 1px solid var(--gold-bright);
       border-radius: 14px;
-      padding: 18px;
+      padding: 20px;
       display: flex;
       flex-direction: column;
       gap: 12px;
+      box-shadow: 0 0 36px rgba(255, 215, 0, 0.2);
     }
-    .modal textarea {
+    .modal h3 { color: var(--gold-bright); }
+    .modal label { font-size: 0.8rem; color: var(--text-muted); display: block; margin-bottom: 4px; }
+    .modal input, .modal textarea {
       width: 100%;
-      height: 240px;
-      background: #09090b;
+      background: #070709;
       color: var(--text-main);
-      border: 1px solid rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,215,0,0.28);
       border-radius: 8px;
       padding: 10px;
       font-family: monospace;
       font-size: 0.85rem;
+      outline: none;
     }
+    .modal textarea { height: 220px; }
 
     @media (max-width: 860px) {
       .sidebar { display: none; }
@@ -559,7 +608,7 @@
     <div class="brand">
       <img src="/icon.png" alt="Churky" onerror="this.style.display='none'" />
       <div>
-        <div class="brand-title">Churky</div>
+        <div class="brand-title">Churky Gold</div>
         <div class="brand-sub">Core + Code Studio</div>
       </div>
     </div>
@@ -574,6 +623,7 @@
     <div class="chat-list" id="chat-list"></div>
 
     <div class="sidebar-footer">
+      <button class="util-btn" onclick="openApiModal()">🔑 API Keys (Google / Groq)</button>
       <button class="util-btn" onclick="openMemoryModal()">🗂 Memory Manager</button>
       <button class="util-btn" onclick="exportChats()">💾 Export Chats (.json)</button>
       <button class="util-btn" onclick="lockWorkspace()">🔒 Lock Screen</button>
@@ -587,11 +637,16 @@
         <span class="status-pill" id="mode-badge">Churky Core</span>
         <span style="font-size:0.78rem;color:var(--text-muted);" id="status-text">Ready</span>
       </div>
-      <select class="model-select" id="model-select">
-        <option value="llama-3.1-8b-instant">Groq Llama 3.1 (Fast)</option>
-        <option value="openrouter/free">OpenRouter Free (Genius)</option>
-        <option value="ollama/qwen2.5:3b">Local Ollama (Offline)</option>
-      </select>
+      <div class="top-actions">
+        <button class="tool-btn" onclick="openApiModal()">🔑 Keys</button>
+        <button class="tool-btn" onclick="openMemoryModal()">🗂 Memory</button>
+        <select class="model-select" id="model-select">
+          <option value="gemini-2.5-flash">Google Gemini 2.5 Flash</option>
+          <option value="llama-3.1-8b-instant">Groq Llama 3.1 (Fast)</option>
+          <option value="openrouter/free">OpenRouter Free (Genius)</option>
+          <option value="ollama/qwen2.5:3b">Local Ollama (Offline)</option>
+        </select>
+      </div>
     </header>
 
     <div class="workspace-split">
@@ -605,6 +660,8 @@
             <button class="tool-btn" id="search-toggle" onclick="toggleSearch()">🌐 Web Search: OFF</button>
             <button class="tool-btn" onclick="document.getElementById('image-input').click()">🖼 Photo</button>
             <button class="tool-btn" onclick="document.getElementById('doc-input').click()">📄 Doc</button>
+            <button class="tool-btn" onclick="openApiModal()">🔑 Google API</button>
+            <button class="tool-btn" onclick="openMemoryModal()">🗂 Memory</button>
             <input type="file" id="image-input" accept="image/*" hidden onchange="handleImage(event)" />
             <input type="file" id="doc-input" accept=".pdf,.docx,.txt" hidden onchange="handleDoc(event)" />
           </div>
@@ -632,11 +689,34 @@
     </div>
   </div>
 
+  <!-- API KEYS MODAL -->
+  <div class="modal-bg" id="api-modal">
+    <div class="modal">
+      <h3>🔑 API Keys & Provider Settings</h3>
+      <div>
+        <label>Google Gemini API Key</label>
+        <input type="password" id="key-google" placeholder="AIza..." />
+      </div>
+      <div>
+        <label>Groq API Key</label>
+        <input type="password" id="key-groq" placeholder="gsk_..." />
+      </div>
+      <div>
+        <label>OpenRouter API Key</label>
+        <input type="password" id="key-openrouter" placeholder="sk-or-..." />
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+        <button class="util-btn" onclick="closeApiModal()">Cancel</button>
+        <button class="code-btn" onclick="saveApiKeys()">Save Keys</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MEMORY MODAL -->
   <div class="modal-bg" id="memory-modal">
     <div class="modal">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <h3>Memory Manager</h3>
+        <h3>🗂 Memory & Structure Manager</h3>
         <select id="mem-file-select" class="model-select" onchange="loadMemoryFile()">
           <option value="owner.md">owner.md</option>
           <option value="profile.md">profile.md</option>
@@ -652,7 +732,6 @@
   </div>
 
   <script>
-    // ===== STATE =====
     let currentMode = "core";
     let useSearch = false;
     let attachedImage = null;
@@ -661,7 +740,6 @@
     let chats = JSON.parse(localStorage.getItem("churky_chats") || "[]");
     let activeChatId = null;
 
-    // ===== SPLASH AUTO-HIDE =====
     window.addEventListener("load", () => {
       setTimeout(() => {
         const splash = document.getElementById("dog-splash");
@@ -693,19 +771,31 @@
         }
         err.textContent = "Incorrect passphrase.";
       } catch {
-        if (pw === "churky123") {
+        if (pw === "Ben6060" || pw === "churky123") {
           document.getElementById("lock-screen").classList.add("hidden");
         } else {
           err.textContent = "Server offline. Use fallback passphrase.";
         }
       }
     }
-    function lockWorkspace() {
-      document.getElementById("lock-screen").classList.remove("hidden");
+    function lockWorkspace() { document.getElementById("lock-screen").classList.remove("hidden"); }
+    document.getElementById("lock-pass").addEventListener("keydown", e => { if (e.key === "Enter") unlockWorkspace(); });
+
+    // ===== API KEYS MODAL =====
+    function openApiModal() {
+      document.getElementById("key-google").value = localStorage.getItem("churky_google_key") || "";
+      document.getElementById("key-groq").value = localStorage.getItem("churky_groq_key") || "";
+      document.getElementById("key-openrouter").value = localStorage.getItem("churky_openrouter_key") || "";
+      document.getElementById("api-modal").classList.add("open");
     }
-    document.getElementById("lock-pass").addEventListener("keydown", e => {
-      if (e.key === "Enter") unlockWorkspace();
-    });
+    function closeApiModal() { document.getElementById("api-modal").classList.remove("open"); }
+    function saveApiKeys() {
+      localStorage.setItem("churky_google_key", document.getElementById("key-google").value.trim());
+      localStorage.setItem("churky_groq_key", document.getElementById("key-groq").value.trim());
+      localStorage.setItem("churky_openrouter_key", document.getElementById("key-openrouter").value.trim());
+      document.getElementById("status-text").textContent = "API Keys saved";
+      closeApiModal();
+    }
 
     // ===== MODE & SEARCH =====
     function setMode(mode) {
@@ -768,15 +858,11 @@
     function renderAttachments() {
       const bar = document.getElementById("attach-bar");
       bar.innerHTML = "";
-      if (attachedImage) {
-        bar.innerHTML += `<div class="attach-chip">🖼 ${attachedImage.name} <button onclick="attachedImage=null;renderAttachments()">×</button></div>`;
-      }
-      if (attachedDocName) {
-        bar.innerHTML += `<div class="attach-chip">📄 ${attachedDocName} <button onclick="attachedDocName='';attachedDocText='';renderAttachments()">×</button></div>`;
-      }
+      if (attachedImage) bar.innerHTML += `<div class="attach-chip">🖼 ${attachedImage.name} <button onclick="attachedImage=null;renderAttachments()">×</button></div>`;
+      if (attachedDocName) bar.innerHTML += `<div class="attach-chip">📄 ${attachedDocName} <button onclick="attachedDocName='';attachedDocText='';renderAttachments()">×</button></div>`;
     }
 
-    // ===== RENDER MESSAGES + COPY BUTTONS =====
+    // ===== MESSAGES + COPY BUTTONS =====
     function escapeHtml(s) {
       return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
@@ -785,9 +871,7 @@
       const regex = /```(\w+)?\n([\s\S]*?)```/g;
       let last = 0, match;
       while ((match = regex.exec(text)) !== null) {
-        if (match.index > last) {
-          parts.push(`<div>${escapeHtml(text.slice(last, match.index)).replace(/\n/g, "<br>")}</div>`);
-        }
+        if (match.index > last) parts.push(`<div>${escapeHtml(text.slice(last, match.index)).replace(/\n/g, "<br>")}</div>`);
         const lang = match[1] || "code";
         const code = match[2];
         const id = "code_" + Math.random().toString(36).slice(2, 9);
@@ -806,26 +890,19 @@
         `);
         last = regex.lastIndex;
       }
-      if (last < text.length) {
-        parts.push(`<div>${escapeHtml(text.slice(last)).replace(/\n/g, "<br>")}</div>`);
-      }
+      if (last < text.length) parts.push(`<div>${escapeHtml(text.slice(last)).replace(/\n/g, "<br>")}</div>`);
       return parts.join("");
     }
-
     function copyCode(id, btn) {
-      const code = document.getElementById(id).textContent;
-      navigator.clipboard.writeText(code).then(() => {
-        const old = btn.textContent;
-        btn.textContent = "Copied!";
-        setTimeout(() => btn.textContent = old, 1400);
+      navigator.clipboard.writeText(document.getElementById(id).textContent).then(() => {
+        const old = btn.textContent; btn.textContent = "Copied!"; setTimeout(() => btn.textContent = old, 1400);
       });
     }
     function copyRawMessage(idx, btn) {
       const chat = getActiveChat();
       if (!chat || !chat.messages[idx]) return;
       navigator.clipboard.writeText(chat.messages[idx].content).then(() => {
-        btn.textContent = "Copied!";
-        setTimeout(() => btn.textContent = "Copy All", 1400);
+        btn.textContent = "Copied!"; setTimeout(() => btn.textContent = "Copy All", 1400);
       });
     }
 
@@ -834,7 +911,25 @@
       const box = document.getElementById("messages");
       box.innerHTML = "";
       if (!chat || !chat.messages.length) {
-        box.innerHTML = `<div class="msg msg-ai"><div class="msg-meta"><strong>Churky</strong><span>Ready</span></div>Hey! Switch between <strong>Churky Core</strong> and <strong>Code Studio</strong> on the left. Every code block comes with a 1-click <strong>Copy</strong> button and live Canvas preview.</div>`;
+        box.innerHTML = `
+          <div class="msg msg-ai">
+            <div class="msg-meta"><strong>Churky Gold</strong><span>Ready</span></div>
+            Hey! Everything is upgraded with bright gold styling, 1-click <strong>Copy</strong> buttons, and quick setup cards right here at the start:
+            <div class="welcome-grid">
+              <div class="welcome-card" onclick="openApiModal()">
+                <strong>🔑 Add Google / API Keys</strong>
+                <span>Paste your Gemini, Groq, or OpenRouter key</span>
+              </div>
+              <div class="welcome-card" onclick="openMemoryModal()">
+                <strong>🗂 Memory & Structure</strong>
+                <span>Edit owner.md, profile.md, and emotions.md</span>
+              </div>
+              <div class="welcome-card" onclick="setMode('code')">
+                <strong>💻 Open Code Studio</strong>
+                <span>Auto-renders HTML/JS in the live split Canvas</span>
+              </div>
+            </div>
+          </div>`;
         return;
       }
       chat.messages.forEach((m, idx) => {
@@ -851,9 +946,7 @@
     }
 
     // ===== SEND MESSAGE =====
-    function handleKey(e) {
-      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
-    }
+    function handleKey(e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }
     async function sendMessage() {
       const input = document.getElementById("prompt-input");
       const text = input.value.trim();
@@ -862,8 +955,6 @@
       const low = text.toLowerCase();
       if (low === "lock") { input.value = ""; lockWorkspace(); return; }
       if (low === "show memory") { input.value = ""; openMemoryModal(); return; }
-      if (low === "switch to local") { document.getElementById("model-select").value = "ollama/qwen2.5:3b"; input.value = ""; return; }
-      if (low === "switch to api") { document.getElementById("model-select").value = "llama-3.1-8b-instant"; input.value = ""; return; }
 
       const chat = getActiveChat();
       if (chat.messages.length === 0 && text) chat.title = text.slice(0, 32);
@@ -875,9 +966,7 @@
       input.value = "";
       const imgPayload = attachedImage ? attachedImage.dataUrl : null;
       attachedImage = null; attachedDocName = ""; attachedDocText = "";
-      renderAttachments();
-      renderChatList();
-      renderMessages();
+      renderAttachments(); renderChatList(); renderMessages();
 
       document.getElementById("status-text").textContent = "Thinking...";
       const model = document.getElementById("model-select").value;
@@ -896,17 +985,19 @@
             mode: currentMode,
             system: systemHint,
             search: useSearch,
-            image: imgPayload
+            image: imgPayload,
+            api_keys: {
+              google: localStorage.getItem("churky_google_key") || "",
+              groq: localStorage.getItem("churky_groq_key") || "",
+              openrouter: localStorage.getItem("churky_openrouter_key") || ""
+            }
           })
         });
         const data = await res.json();
         const reply = data.reply || data.response || data.message || JSON.stringify(data);
         chat.messages.push({ role: "assistant", content: reply });
-
         const htmlMatch = reply.match(/```html\n([\s\S]*?)```/i);
-        if (currentMode === "code" && htmlMatch) {
-          showCanvas(htmlMatch[1]);
-        }
+        if (currentMode === "code" && htmlMatch) showCanvas(htmlMatch[1]);
       } catch (err) {
         chat.messages.push({ role: "assistant", content: "Connection error: " + err.message });
       }
@@ -915,18 +1006,13 @@
     }
 
     // ===== CANVAS =====
-    function openInCanvas(id) {
-      const code = document.getElementById(id).textContent;
-      showCanvas(code);
-    }
+    function openInCanvas(id) { showCanvas(document.getElementById(id).textContent); }
     function showCanvas(code) {
       document.getElementById("canvas-pane").classList.add("open");
       document.getElementById("canvas-code").value = code;
       document.getElementById("canvas-frame").srcdoc = code;
     }
-    function updateCanvasPreview() {
-      document.getElementById("canvas-frame").srcdoc = document.getElementById("canvas-code").value;
-    }
+    function updateCanvasPreview() { document.getElementById("canvas-frame").srcdoc = document.getElementById("canvas-code").value; }
     function toggleCanvasView() {
       const frame = document.getElementById("canvas-frame");
       const editor = document.getElementById("canvas-code");
@@ -934,33 +1020,22 @@
       editor.style.display = showingCode ? "none" : "block";
       frame.style.display = showingCode ? "block" : "none";
     }
-    function copyCanvasCode() {
-      navigator.clipboard.writeText(document.getElementById("canvas-code").value);
-    }
+    function copyCanvasCode() { navigator.clipboard.writeText(document.getElementById("canvas-code").value); }
     function downloadCanvas() {
       const blob = new Blob([document.getElementById("canvas-code").value], { type: "text/html" });
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "churky_canvas.html";
-      a.click();
+      a.href = URL.createObjectURL(blob); a.download = "churky_canvas.html"; a.click();
     }
     function closeCanvas() { document.getElementById("canvas-pane").classList.remove("open"); }
 
-    // ===== MEMORY MANAGER =====
-    function openMemoryModal() {
-      document.getElementById("memory-modal").classList.add("open");
-      loadMemoryFile();
-    }
+    // ===== MEMORY =====
+    function openMemoryModal() { document.getElementById("memory-modal").classList.add("open"); loadMemoryFile(); }
     function closeMemoryModal() { document.getElementById("memory-modal").classList.remove("open"); }
     async function loadMemoryFile() {
       const file = document.getElementById("mem-file-select").value;
       try {
         const res = await fetch(`/memory/${file}`);
-        if (res.ok) {
-          const data = await res.json();
-          document.getElementById("mem-editor").value = data.content || "";
-          return;
-        }
+        if (res.ok) { const data = await res.json(); document.getElementById("mem-editor").value = data.content || ""; return; }
       } catch {}
       document.getElementById("mem-editor").value = localStorage.getItem("mem_" + file) || "";
     }
@@ -969,11 +1044,7 @@
       const content = document.getElementById("mem-editor").value;
       localStorage.setItem("mem_" + file, content);
       try {
-        await fetch(`/memory/${file}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content })
-        });
+        await fetch(`/memory/${file}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content }) });
       } catch {}
       closeMemoryModal();
     }
@@ -981,10 +1052,8 @@
     function exportChats() {
       const blob = new Blob([JSON.stringify(chats, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "churky_chats_backup.json";
-      a.click();
+      a.href = URL.createObjectURL(blob); a.download = "churky_chats_backup.json"; a.click();
     }
   </script>
 </body>
-</html>
+</html
