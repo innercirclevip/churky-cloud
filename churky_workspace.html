@@ -3,8 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Churky Workspace — Golden Edition</title>
+  <meta name="theme-color" content="#070709" />
+  <title>Churky Gold — Luxury AI Workspace</title>
   <link rel="icon" type="image/png" href="/icon.png" />
+  <!-- Inline PWA Manifest so Churky can be installed on PC & Phone -->
+  <link rel="manifest" href='data:application/manifest+json,{"name":"Churky Gold","short_name":"Churky","start_url":"/","display":"standalone","background_color":"#070709","theme_color":"#facc15","icons":[{"src":"/icon.png","sizes":"192x192","type":"image/png"},{"src":"/icon.png","sizes":"512x512","type":"image/png"}]}' />
   <style>
     :root {
       --bg-main: #070709;
@@ -33,6 +36,21 @@
       overflow: hidden;
       display: flex;
     }
+
+    /* ===== LUXURY INLINE SVG ICONS ===== */
+    .ico {
+      width: 17px;
+      height: 17px;
+      stroke: currentColor;
+      stroke-width: 1.85;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      fill: none;
+      flex-shrink: 0;
+      vertical-align: middle;
+    }
+    .ico-sm { width: 14px; height: 14px; }
+    .ico-lg { width: 22px; height: 22px; }
 
     /* ===== DOG SPLASH ANIMATION ===== */
     #dog-splash {
@@ -106,10 +124,10 @@
       border-radius: 15px;
       background: linear-gradient(135deg, rgba(250, 204, 21, 0.25), rgba(202, 138, 4, 0.15));
       border: 1px solid var(--gold-bright);
+      color: var(--gold-bright);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 26px;
       box-shadow: 0 0 18px var(--gold-glow);
     }
     .lock-card h2 { font-size: 1.4rem; color: var(--gold-bright); margin-bottom: 6px; }
@@ -193,6 +211,11 @@
       gap: 6px;
       margin-bottom: 14px;
     }
+    .mode-btn, .util-btn, .tool-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
     .mode-btn {
       text-align: left;
       padding: 9px 11px;
@@ -261,14 +284,15 @@
       min-width: 0;
     }
     .top-bar {
-      height: 56px;
+      min-height: 56px;
       background: rgba(16, 16, 20, 0.92);
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 16px;
+      padding: 8px 16px;
       gap: 10px;
+      flex-wrap: wrap;
     }
     .status-pill {
       font-size: 0.78rem;
@@ -285,9 +309,26 @@
       border: 1px solid rgba(250, 204, 21, 0.35);
       padding: 6px 10px;
       border-radius: 8px;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       font-weight: 600;
       outline: none;
+    }
+    .tool-btn {
+      justify-content: center;
+      background: var(--bg-card);
+      border: 1px solid rgba(250, 204, 21, 0.25);
+      color: var(--text-main);
+      padding: 5px 11px;
+      border-radius: 8px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tool-btn:hover { border-color: var(--gold-bright); color: var(--gold-bright); }
+    .tool-btn.active {
+      border-color: var(--gold-bright);
+      color: #09090b;
+      background: var(--gold-bright);
     }
 
     .workspace-split {
@@ -312,7 +353,7 @@
     .msg {
       max-width: 860px;
       padding: 14px 17px;
-      border-radius: 13px;
+      border-radius: 14px;
       line-height: 1.55;
       font-size: 0.92rem;
       word-wrap: break-word;
@@ -321,6 +362,7 @@
       align-self: flex-end;
       background: linear-gradient(135deg, rgba(250, 204, 21, 0.24), rgba(202, 138, 4, 0.12));
       border: 1px solid rgba(250, 204, 21, 0.45);
+      min-width: 140px;
     }
     .msg-ai {
       align-self: flex-start;
@@ -335,6 +377,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
     }
     .msg-copy-btn {
       background: transparent;
@@ -386,6 +429,13 @@
       line-height: 1.45;
       color: #fef9c3;
     }
+    .gen-img {
+      max-width: 100%;
+      border-radius: 12px;
+      border: 1px solid var(--gold-mid);
+      margin-top: 8px;
+      display: block;
+    }
 
     /* ===== ATTACHMENTS PREVIEW ===== */
     .attach-bar {
@@ -413,66 +463,158 @@
       font-weight: bold;
     }
 
-    /* ===== COMPOSER ===== */
+    /* ===== LUXURY PILL COMPOSER & ACTION SHEET ===== */
     .composer {
       background: rgba(16, 16, 20, 0.95);
       border-top: 1px solid var(--border);
       padding: 12px 18px;
+      position: relative;
     }
-    .composer-tools {
+    .composer-pill {
       display: flex;
-      gap: 8px;
-      margin-bottom: 8px;
       align-items: center;
-      flex-wrap: wrap;
-    }
-    .tool-btn {
-      background: var(--bg-card);
-      border: 1px solid rgba(250, 204, 21, 0.25);
-      color: var(--text-main);
-      padding: 5px 11px;
-      border-radius: 7px;
-      font-size: 0.76rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .tool-btn:hover { border-color: var(--gold-bright); color: var(--gold-bright); }
-    .tool-btn.active {
-      border-color: var(--gold-bright);
-      color: #09090b;
-      background: var(--gold-bright);
-    }
-    .composer-row {
-      display: flex;
       gap: 10px;
-      align-items: flex-end;
+      background: #141418;
+      border: 1px solid rgba(250, 204, 21, 0.32);
+      border-radius: 999px;
+      padding: 6px 8px 6px 10px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.03);
+    }
+    .composer-pill:focus-within {
+      border-color: var(--gold-bright);
+      box-shadow: 0 0 18px rgba(250, 204, 21, 0.2);
+    }
+    .plus-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      background: rgba(250, 204, 21, 0.1);
+      color: var(--gold-bright);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+    .plus-btn:hover, .plus-btn.open {
+      background: var(--gold-bright);
+      color: #09090b;
+      transform: rotate(45deg);
     }
     #prompt-input {
       flex: 1;
-      background: #070709;
-      border: 1px solid rgba(250, 204, 21, 0.28);
-      border-radius: 10px;
-      padding: 11px 13px;
+      background: transparent;
+      border: none;
+      padding: 8px 6px;
+      min-height: 36px;
+      max-height: 150px;
       color: var(--text-main);
       font-size: 0.92rem;
       resize: none;
-      max-height: 160px;
-      min-height: 44px;
       outline: none;
       font-family: inherit;
     }
-    #prompt-input:focus { border-color: var(--gold-bright); box-shadow: 0 0 10px rgba(250, 204, 21, 0.2); }
     .send-btn {
-      padding: 11px 20px;
       border: none;
-      border-radius: 10px;
+      border-radius: 999px;
       background: linear-gradient(135deg, #fde047, #eab308);
       color: #09090b;
       font-weight: 800;
       cursor: pointer;
-      height: 44px;
+      height: 38px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
       box-shadow: 0 0 14px var(--gold-glow);
     }
+
+    .action-sheet {
+      position: absolute;
+      bottom: calc(100% + 10px);
+      left: 18px;
+      width: min(360px, calc(100% - 36px));
+      background: rgba(18, 18, 22, 0.98);
+      backdrop-filter: blur(22px);
+      border: 1px solid rgba(250, 204, 21, 0.32);
+      border-radius: 22px;
+      padding: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8), 0 0 24px rgba(250, 204, 21, 0.08);
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 6000;
+      animation: sheetUp 0.18s ease-out;
+    }
+    .action-sheet.open { display: flex; }
+    @keyframes sheetUp {
+      from { opacity: 0; transform: translateY(10px) scale(0.98); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .sheet-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .sheet-card {
+      background: #1d1d24;
+      border: 1px solid rgba(250, 204, 21, 0.16);
+      border-radius: 16px;
+      padding: 14px 10px;
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .sheet-card:hover {
+      border-color: var(--gold-bright);
+      background: rgba(250, 204, 21, 0.12);
+      color: var(--gold-bright);
+    }
+    .sheet-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-main);
+      text-align: left;
+      cursor: pointer;
+      width: 100%;
+      transition: all 0.15s ease;
+    }
+    .sheet-row:hover {
+      background: rgba(250, 204, 21, 0.08);
+      border-color: rgba(250, 204, 21, 0.22);
+    }
+    .sheet-row.active {
+      background: rgba(250, 204, 21, 0.14);
+      border-color: var(--gold-bright);
+    }
+    .sheet-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: #1d1d24;
+      border: 1px solid rgba(250, 204, 21, 0.25);
+      color: var(--gold-bright);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .sheet-title { font-size: 0.86rem; font-weight: 700; color: var(--text-main); }
+    .sheet-sub { font-size: 0.72rem; color: var(--text-muted); margin-top: 1px; }
 
     /* ===== CANVAS SPLIT PANEL ===== */
     .canvas-pane {
@@ -548,9 +690,32 @@
       font-family: monospace;
       font-size: 0.84rem;
       outline: none;
-      resize: vertical;
     }
     .modal textarea:focus { border-color: var(--gold-bright); }
+
+    /* ===== TOAST NOTIFICATION ===== */
+    #toast {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      z-index: 10000;
+      background: rgba(16, 16, 20, 0.96);
+      border: 1px solid var(--gold-bright);
+      color: var(--gold-bright);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.6), 0 0 16px var(--gold-glow);
+      opacity: 0;
+      transform: translateY(-10px);
+      pointer-events: none;
+      transition: all 0.25s ease;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
 
     @media (max-width: 860px) {
       .sidebar { display: none; }
@@ -559,6 +724,9 @@
   </style>
 </head>
 <body>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast">Copied!</div>
 
   <!-- DOG SPLASH ANIMATION -->
   <div id="dog-splash">
@@ -569,7 +737,9 @@
   <!-- LOCK SCREEN -->
   <div id="lock-screen">
     <div class="lock-card">
-      <div class="lock-badge">🔒</div>
+      <div class="lock-badge">
+        <svg class="ico ico-lg" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </div>
       <h2>Churky Locked</h2>
       <p>Enter owner passphrase to unlock</p>
       <input type="password" id="lock-pass" class="lock-input" placeholder="Passphrase..." />
@@ -591,16 +761,35 @@
     <button class="btn-primary" onclick="newChat()">+ New Chat</button>
 
     <div class="mode-switch">
-      <button class="mode-btn active" id="mode-core" onclick="setMode('core')">🧠 Churky Core</button>
-      <button class="mode-btn" id="mode-code" onclick="setMode('code')">💻 Code Studio</button>
+      <button class="mode-btn active" id="mode-core" onclick="setMode('core')">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span>Churky Core</span>
+      </button>
+      <button class="mode-btn" id="mode-code" onclick="setMode('code')">
+        <svg class="ico" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+        <span>Code Studio</span>
+      </button>
     </div>
 
     <div class="chat-list" id="chat-list"></div>
 
     <div class="sidebar-footer">
-      <button class="util-btn" onclick="openMemoryModal()">🗂 Memory Manager</button>
-      <button class="util-btn" onclick="exportChats()">💾 Export Chats (.json)</button>
-      <button class="util-btn" onclick="lockWorkspace()">🔒 Lock Screen</button>
+      <button class="util-btn" id="install-app-btn" style="display:none;border-color:var(--gold-bright);color:var(--gold-bright);" onclick="installPWA()">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        <span>Install App (PC/Phone)</span>
+      </button>
+      <button class="util-btn" onclick="openMemoryModal()">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span>Memory Manager</span>
+      </button>
+      <button class="util-btn" onclick="exportChats()">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        <span>Export Chats (.json)</span>
+      </button>
+      <button class="util-btn" onclick="lockWorkspace()">
+        <svg class="ico ico-sm" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>Lock Screen</span>
+      </button>
     </div>
   </aside>
 
@@ -611,12 +800,27 @@
         <span class="status-pill" id="mode-badge">Churky Core</span>
         <span style="font-size:0.78rem;color:var(--text-muted);" id="status-text">Ready</span>
       </div>
-      <select class="model-select" id="model-select">
-        <option value="gemini-2.5-flash">Google Gemini (Flash)</option>
-        <option value="llama-3.1-8b-instant">Groq Llama 3.1 (Fast)</option>
-        <option value="openrouter/free">OpenRouter Free (Genius)</option>
-        <option value="ollama/qwen2.5:3b">Local Ollama (Offline)</option>
-      </select>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
+        <button class="tool-btn active" id="tts-toggle" onclick="toggleReadAloud()" title="Auto Read Aloud (Male Voice)">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <span>Voice: ON</span>
+        </button>
+        <button class="tool-btn active" id="notify-toggle" onclick="toggleNotifications()" title="Desktop Notifications">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span>Alerts: ON</span>
+        </button>
+        <select class="model-select" id="reasoning-select" title="Reasoning Engine">
+          <option value="default">Reason: Same Model</option>
+          <option value="gemini-2.5-pro">Reason: Gemini Pro</option>
+          <option value="openai/gpt-oss-120b">Reason: ChatGPT</option>
+        </select>
+        <select class="model-select" id="model-select" title="Active Model">
+          <option value="gemini-2.5-flash">Google Gemini (Flash)</option>
+          <option value="llama-3.1-8b-instant">Groq Llama 3.1 (Fast)</option>
+          <option value="openrouter/free">OpenRouter Free (Genius)</option>
+          <option value="ollama/qwen2.5:3b">Local Ollama (Offline)</option>
+        </select>
+      </div>
     </header>
 
     <div class="workspace-split">
@@ -626,17 +830,60 @@
         <div class="attach-bar" id="attach-bar"></div>
 
         <div class="composer">
-          <div class="composer-tools">
-            <button class="tool-btn" id="search-toggle" onclick="toggleSearch()">🌐 Web Search: OFF</button>
-            <button class="tool-btn" onclick="document.getElementById('image-input').click()">🖼 Photo</button>
-            <button class="tool-btn" onclick="document.getElementById('doc-input').click()">📄 Doc</button>
-            <button class="tool-btn" onclick="openMemoryModal()">🗂 Memory</button>
-            <input type="file" id="image-input" accept="image/*" hidden onchange="handleImage(event)" />
-            <input type="file" id="doc-input" accept=".pdf,.docx,.txt" hidden onchange="handleDoc(event)" />
+          <!-- LUXURY + ACTION SHEET -->
+          <div class="action-sheet" id="action-sheet">
+            <div class="sheet-grid">
+              <button class="sheet-card" onclick="closeActionSheet();document.getElementById('image-input').click()">
+                <svg class="ico ico-lg" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+                <span>Photos</span>
+              </button>
+              <button class="sheet-card" onclick="closeActionSheet();document.getElementById('doc-input').click()">
+                <svg class="ico ico-lg" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                <span>Documents</span>
+              </button>
+            </div>
+            <button class="sheet-row" onclick="closeActionSheet();generatePhotorealisticImage()">
+              <div class="sheet-icon"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"/></svg></div>
+              <div>
+                <div class="sheet-title">Create Images</div>
+                <div class="sheet-sub">Photorealistic AI generation</div>
+              </div>
+            </button>
+            <button class="sheet-row" onclick="closeActionSheet();setMode('code')">
+              <div class="sheet-icon"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg></div>
+              <div>
+                <div class="sheet-title">Canvas</div>
+                <div class="sheet-sub">Code, preview, and edit live</div>
+              </div>
+            </button>
+            <button class="sheet-row" id="search-toggle-row" onclick="toggleSearch()">
+              <div class="sheet-icon"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div>
+              <div>
+                <div class="sheet-title" id="search-row-title">Web Research: OFF</div>
+                <div class="sheet-sub">Get live reports from the web</div>
+              </div>
+            </button>
+            <button class="sheet-row" onclick="closeActionSheet();openMemoryModal()">
+              <div class="sheet-icon"><svg class="ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></div>
+              <div>
+                <div class="sheet-title">Memory Manager</div>
+                <div class="sheet-sub">Edit owner, profile, and tone</div>
+              </div>
+            </button>
           </div>
-          <div class="composer-row">
-            <textarea id="prompt-input" rows="1" placeholder="Ask Churky anything, or switch to Code Studio to build..." onkeydown="handleKey(event)"></textarea>
-            <button class="send-btn" onclick="sendMessage()">Send</button>
+
+          <input type="file" id="image-input" accept="image/*" hidden onchange="handleImage(event)" />
+          <input type="file" id="doc-input" accept=".pdf,.docx,.txt" hidden onchange="handleDoc(event)" />
+
+          <div class="composer-pill">
+            <button class="plus-btn" id="plus-btn" onclick="toggleActionSheet()" title="Tools & Uploads">
+              <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <textarea id="prompt-input" rows="1" placeholder="Ask Churky Gold..." onkeydown="handleKey(event)"></textarea>
+            <button class="send-btn" onclick="sendMessage()">
+              <svg class="ico ico-sm" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+              <span>Send</span>
+            </button>
           </div>
         </div>
       </div>
@@ -662,7 +909,10 @@
   <div class="modal-bg" id="memory-modal">
     <div class="modal">
       <div style="display:flex;justify-content:space-between;align-items:center;">
-        <h3>🗂 Memory Manager</h3>
+        <h3 style="display:flex;align-items:center;gap:8px;">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          Memory Manager
+        </h3>
         <select id="mem-file-select" class="model-select" onchange="loadMemoryFile()">
           <option value="owner.md">owner.md</option>
           <option value="profile.md">profile.md</option>
@@ -681,11 +931,96 @@
     // ===== STATE =====
     let currentMode = "core";
     let useSearch = false;
+    let autoReadAloud = true;
+    let notificationsEnabled = true;
     let attachedImage = null;
     let attachedDocText = "";
     let attachedDocName = "";
     let chats = JSON.parse(localStorage.getItem("churky_chats") || "[]");
     let activeChatId = null;
+    let deferredPrompt = null;
+
+    // ===== PWA INSTALL PROMPT =====
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      const btn = document.getElementById("install-app-btn");
+      if (btn) btn.style.display = "flex";
+    });
+    async function installPWA() {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      document.getElementById("install-app-btn").style.display = "none";
+    }
+
+    // ===== TOAST & DESKTOP NOTIFICATIONS =====
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 2000);
+      if (notificationsEnabled && "Notification" in window && Notification.permission === "granted") {
+        new Notification("Churky Gold", { body: msg, icon: "/icon.png" });
+      }
+    }
+    async function toggleNotifications() {
+      const btn = document.getElementById("notify-toggle");
+      const label = btn.querySelector("span");
+      if (!notificationsEnabled) {
+        notificationsEnabled = true;
+        if ("Notification" in window && Notification.permission === "default") {
+          await Notification.requestPermission();
+        }
+        btn.classList.add("active");
+        if (label) label.textContent = "Alerts: ON";
+        showToast("Notifications enabled");
+      } else {
+        notificationsEnabled = false;
+        btn.classList.remove("active");
+        if (label) label.textContent = "Alerts: OFF";
+      }
+    }
+
+    // ===== ACTION SHEET =====
+    function toggleActionSheet() {
+      const sheet = document.getElementById("action-sheet");
+      const btn = document.getElementById("plus-btn");
+      const isOpen = sheet.classList.toggle("open");
+      btn.classList.toggle("open", isOpen);
+    }
+    function closeActionSheet() {
+      const sheet = document.getElementById("action-sheet");
+      const btn = document.getElementById("plus-btn");
+      if (sheet) sheet.classList.remove("open");
+      if (btn) btn.classList.remove("open");
+    }
+
+    // ===== MALE VOICE AUTO READ ALOUD =====
+    function toggleReadAloud() {
+      autoReadAloud = !autoReadAloud;
+      const btn = document.getElementById("tts-toggle");
+      const label = btn.querySelector("span");
+      btn.classList.toggle("active", autoReadAloud);
+      if (label) label.textContent = autoReadAloud ? "Voice: ON" : "Voice: OFF";
+      if (!autoReadAloud && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    }
+    function speakReply(text) {
+      if (!autoReadAloud || !("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const clean = text.replace(/```[\s\S]*?```/g, " Code block ready. ").replace(/[#*_`]/g, "").slice(0, 1200);
+      const utter = new SpeechSynthesisUtterance(clean);
+      const voices = window.speechSynthesis.getVoices();
+      const maleNames = ["david", "daniel", "george", "guy", "ryan", "mark", "alex", "google uk english male"];
+      const preferred = voices.find(v => v.lang.startsWith("en") && maleNames.some(n => v.name.toLowerCase().includes(n)));
+      if (preferred) utter.voice = preferred;
+      utter.pitch = 0.92;
+      utter.rate = 1.0;
+      window.speechSynthesis.speak(utter);
+    }
 
     // ===== SPLASH AUTO-HIDE =====
     window.addEventListener("load", () => {
@@ -742,9 +1077,11 @@
     }
     function toggleSearch() {
       useSearch = !useSearch;
-      const btn = document.getElementById("search-toggle");
-      btn.classList.toggle("active", useSearch);
-      btn.textContent = useSearch ? "🌐 Web Search: ON" : "🌐 Web Search: OFF";
+      const row = document.getElementById("search-toggle-row");
+      const title = document.getElementById("search-row-title");
+      if (row) row.classList.toggle("active", useSearch);
+      if (title) title.textContent = useSearch ? "Web Research: ON" : "Web Research: OFF";
+      showToast(useSearch ? "Web Research enabled" : "Web Research disabled");
     }
 
     // ===== CHATS =====
@@ -795,10 +1132,10 @@
       const bar = document.getElementById("attach-bar");
       bar.innerHTML = "";
       if (attachedImage) {
-        bar.innerHTML += `<div class="attach-chip">🖼 ${attachedImage.name} <button onclick="attachedImage=null;renderAttachments()">×</button></div>`;
+        bar.innerHTML += `<div class="attach-chip">Photo: ${attachedImage.name} <button onclick="attachedImage=null;renderAttachments()">×</button></div>`;
       }
       if (attachedDocName) {
-        bar.innerHTML += `<div class="attach-chip">📄 ${attachedDocName} <button onclick="attachedDocName='';attachedDocText='';renderAttachments()">×</button></div>`;
+        bar.innerHTML += `<div class="attach-chip">Doc: ${attachedDocName} <button onclick="attachedDocName='';attachedDocText='';renderAttachments()">×</button></div>`;
       }
     }
 
@@ -843,6 +1180,7 @@
       navigator.clipboard.writeText(code).then(() => {
         const old = btn.textContent;
         btn.textContent = "Copied!";
+        showToast("Code copied to clipboard");
         setTimeout(() => btn.textContent = old, 1400);
       });
     }
@@ -850,8 +1188,10 @@
       const chat = getActiveChat();
       if (!chat || !chat.messages[idx]) return;
       navigator.clipboard.writeText(chat.messages[idx].content).then(() => {
+        const old = btn.textContent;
         btn.textContent = "Copied!";
-        setTimeout(() => btn.textContent = "Copy All", 1400);
+        showToast("Message copied to clipboard");
+        setTimeout(() => btn.textContent = old, 1400);
       });
     }
 
@@ -860,20 +1200,57 @@
       const box = document.getElementById("messages");
       box.innerHTML = "";
       if (!chat || !chat.messages.length) {
-        box.innerHTML = `<div class="msg msg-ai"><div class="msg-meta"><strong>Churky Gold</strong><span>Ready</span></div>Hey! Switch between <strong>Churky Core</strong> and <strong>Code Studio</strong> on the left. Everything is connected automatically to your Render server—every code block comes with a 1-click <strong>Copy</strong> button and live Canvas preview.</div>`;
+        box.innerHTML = `<div class="msg msg-ai"><div class="msg-meta"><strong>Churky Gold</strong><span>Ready</span></div>Hey! Switch between <strong>Churky Core</strong> and <strong>Code Studio</strong> on the left. Tap the <strong>+</strong> button below for Photos, Documents, Create Images, Canvas, Web Research, and Memory. Every message and code block has a 1-click <strong>Copy</strong> button with notifications.</div>`;
         return;
       }
       chat.messages.forEach((m, idx) => {
         const div = document.createElement("div");
         div.className = "msg " + (m.role === "user" ? "msg-user" : "msg-ai");
         if (m.role === "user") {
-          div.innerHTML = `<div class="msg-meta"><strong>You</strong></div>${escapeHtml(m.content).replace(/\n/g, "<br>")}`;
+          div.innerHTML = `<div class="msg-meta"><strong>You</strong><button class="msg-copy-btn" onclick="copyRawMessage(${idx}, this)">Copy</button></div>${escapeHtml(m.content).replace(/\n/g, "<br>")}`;
+        } else if (m.imageUrl) {
+          div.innerHTML = `<div class="msg-meta"><strong>Churky Gold</strong><a class="msg-copy-btn" style="text-decoration:none;" href="${m.imageUrl}" download="churky_photo.png">Download</a></div><div>${escapeHtml(m.content)}</div><img class="gen-img" src="${m.imageUrl}" alt="Generated photo" />`;
         } else {
-          div.innerHTML = `<div class="msg-meta"><strong>Churky</strong><button class="msg-copy-btn" onclick="copyRawMessage(${idx}, this)">Copy All</button></div>${formatMessageWithCopy(m.content)}`;
+          div.innerHTML = `<div class="msg-meta"><strong>Churky Gold</strong><button class="msg-copy-btn" onclick="copyRawMessage(${idx}, this)">Copy All</button></div>${formatMessageWithCopy(m.content)}`;
         }
         box.appendChild(div);
       });
       box.scrollTop = box.scrollHeight;
+    }
+
+    // ===== PHOTOREALISTIC IMAGE GENERATION =====
+    async function generatePhotorealisticImage() {
+      const input = document.getElementById("prompt-input");
+      const prompt = input.value.trim();
+      if (!prompt) {
+        showToast("Type what image you want in the chat box first");
+        return;
+      }
+      const chat = getActiveChat();
+      if (chat.messages.length === 0) chat.title = prompt.slice(0, 32);
+      chat.messages.push({ role: "user", content: "Create photorealistic image: " + prompt });
+      input.value = "";
+      renderChatList(); renderMessages();
+      document.getElementById("status-text").textContent = "Generating image...";
+      try {
+        const res = await fetch("/generate_image", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt, model: "gemini-3.1-flash-image" })
+        });
+        const data = await res.json();
+        const url = data.image_url || data.url || data.image;
+        if (url) {
+          chat.messages.push({ role: "assistant", content: prompt, imageUrl: url });
+          showToast("Image generated");
+        } else {
+          chat.messages.push({ role: "assistant", content: "Image endpoint returned no image. Make sure /generate_image is enabled on Render." });
+        }
+      } catch (err) {
+        chat.messages.push({ role: "assistant", content: "Image generation error: " + err.message });
+      }
+      document.getElementById("status-text").textContent = "Ready";
+      saveChats(); renderMessages();
     }
 
     // ===== SEND MESSAGE =====
@@ -905,9 +1282,10 @@
 
       document.getElementById("status-text").textContent = "Thinking...";
       const model = document.getElementById("model-select").value;
+      const reasoningModel = document.getElementById("reasoning-select").value;
       const systemHint = currentMode === "code"
-        ? "You are Churky Code Studio, a senior full-stack engineer. Return clean, complete, runnable code inside markdown code blocks."
-        : "You are Churky Core, a sharp, helpful personal AI assistant.";
+        ? "You are Churky Code Studio, an elite senior engineer. Break down questions step-by-step in order, and return clean, complete, runnable code inside markdown code blocks."
+        : "You are Churky Core, a sharp, highly intelligent personal AI assistant. Break down complex questions step-by-step in exact order.";
 
       try {
         const res = await fetch("/chat", {
@@ -917,6 +1295,7 @@
             message: fullPrompt,
             prompt: fullPrompt,
             model,
+            reasoning_model: reasoningModel === "default" ? null : reasoningModel,
             mode: currentMode,
             system: systemHint,
             search: useSearch,
@@ -926,6 +1305,7 @@
         const data = await res.json();
         const reply = data.reply || data.response || data.message || JSON.stringify(data);
         chat.messages.push({ role: "assistant", content: reply });
+        speakReply(reply);
 
         const htmlMatch = reply.match(/```html\n([\s\S]*?)```/i);
         if (currentMode === "code" && htmlMatch) {
@@ -956,7 +1336,9 @@
       frame.style.display = showingCode ? "block" : "none";
     }
     function copyCanvasCode() {
-      navigator.clipboard.writeText(document.getElementById("canvas-code").value);
+      navigator.clipboard.writeText(document.getElementById("canvas-code").value).then(() => {
+        showToast("Canvas code copied to clipboard");
+      });
     }
     function downloadCanvas() {
       const blob = new Blob([document.getElementById("canvas-code").value], { type: "text/html" });
@@ -996,6 +1378,7 @@
           body: JSON.stringify({ content })
         });
       } catch {}
+      showToast("Memory saved");
       closeMemoryModal();
     }
 
@@ -1005,6 +1388,7 @@
       a.href = URL.createObjectURL(blob);
       a.download = "churky_chats_backup.json";
       a.click();
+      showToast("Chats exported");
     }
   </script>
 </body>
