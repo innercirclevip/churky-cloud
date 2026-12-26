@@ -1,10 +1,10 @@
 {
   "owner_name": "Fernando Marcos Pérez",
-  "passphrase_hash": "9191067ded364d6f9cd28de81887ab16d334df6c61326db63baf324f209f923",
+  "passphrase_hash": "2843d4cfab4a45689c737909a3e9ae0e79b1313d425942a28a3b015a052f7bcf",
   "local_model": "qwen2.5:3b",
   "api_model": "openai/gpt-oss-120b",
   "vision_model": "qwen/qwen3.8-27b",
   "max_history_turns": 50,
-  "require_identity": false,
+  "require_identity": true,
   "log_conversations": true
 }
