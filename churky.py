@@ -12,7 +12,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from fastapi.responses import HTMLResponse, FileResponse
 from openai import OpenAI
-
+import getpass
+import hashlib
+from datetime import date
+import requests
+from dotenv import load_dotenv
 # Load API key from .env file
 load_dotenv()
 BASE = Path(__file__).parent

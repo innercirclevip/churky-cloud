@@ -15,5 +15,5 @@ PyPDF2
 python-docx
 
 requests
-
+duckduckgo-search
 ddgs
