@@ -1321,37 +1321,75 @@
         ? "You are Churky Code Studio, an elite senior engineer. Break down questions step-by-step in order, and return clean, complete, runnable code inside markdown code blocks."
         : "You are Churky Core, a sharp, highly intelligent personal AI assistant. Break down complex questions step-by-step in exact order.";
 
-      try {
-        const res = await fetch("/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            message: fullPrompt,
-            prompt: fullPrompt,
-            model,
-            provider: model.includes("llama") ? "groq" : model.includes("openrouter") ? "openrouter" : model.includes("gemini") ? "gemini" : "ollama",
-            reasoning_model: reasoningModel === "default" ? null : reasoningModel,
-            mode: currentMode,
-            system: systemHint,
-            search: useSearch,
-            image: imgPayload
-          })
-        });
-        const rawText = await res.text();
-        let data = null;
-        try { data = JSON.parse(rawText); } catch {}
-        const reply = (data && (data.reply || data.response || data.message))
-          ? (data.reply || data.response || data.message)
-          : (data && data.detail ? `Server message: ${data.detail}` : rawText || "No response received.");
-        chat.messages.push({ role: "assistant", content: reply });
-        speakReply(reply);
+      const inferProvider = (m) =>
+        m.includes("llama") ? "groq" :
+        m.includes("openrouter") ? "openrouter" :
+        m.includes("gemini") ? "gemini" : "ollama";
 
-        const htmlMatch = reply.match(/```html\n([\s\S]*?)```/i);
-        if (currentMode === "code" && htmlMatch) {
-          showCanvas(htmlMatch[1]);
+      const fallbackQueue = [
+        { model, provider: inferProvider(model) },
+        { model: "llama-3.1-8b-instant", provider: "groq" },
+        { model: "openrouter/free", provider: "openrouter" }
+      ].filter((item, idx, arr) =>
+        arr.findIndex(x => x.model === item.model && x.provider === item.provider) === idx
+      );
+
+      let reply = "";
+      let lastErr = "";
+
+      for (let i = 0; i < fallbackQueue.length; i++) {
+        const attempt = fallbackQueue[i];
+        if (i > 0) {
+          document.getElementById("status-text").textContent = `Retrying via ${attempt.provider}...`;
         }
-      } catch (err) {
-        chat.messages.push({ role: "assistant", content: "Connection error: " + err.message });
+        try {
+          const res = await fetch("/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              message: fullPrompt,
+              prompt: fullPrompt,
+              model: attempt.model,
+              provider: attempt.provider,
+              reasoning_model: reasoningModel === "default" ? null : reasoningModel,
+              mode: currentMode,
+              system: systemHint,
+              search: useSearch,
+              image: imgPayload
+            })
+          });
+          const rawText = await res.text();
+          let data = null;
+          try { data = JSON.parse(rawText); } catch {}
+          const candidate = (data && (data.reply || data.response || data.message))
+            ? (data.reply || data.response || data.message)
+            : "";
+          const detail = data && data.detail ? String(data.detail) : "";
+
+          if (res.ok && candidate && !/connection error/i.test(candidate)) {
+            reply = candidate;
+            break;
+          }
+          lastErr = detail || candidate || rawText || `HTTP ${res.status}`;
+          if (!/connection error|failed/i.test(lastErr) && res.ok) {
+            reply = lastErr;
+            break;
+          }
+        } catch (err) {
+          lastErr = err.message;
+        }
+      }
+
+      if (!reply) {
+        reply = `Server message: ${lastErr || "Connection error."} (Your /health shows Groq & OpenRouter are configured, so if all retries fail, check Render Logs for outbound network/TLS errors in churky_server.py.)`;
+      }
+
+      chat.messages.push({ role: "assistant", content: reply });
+      speakReply(reply);
+
+      const htmlMatch = reply.match(/```html\n([\s\S]*?)```/i);
+      if (currentMode === "code" && htmlMatch) {
+        showCanvas(htmlMatch[1]);
       }
       document.getElementById("status-text").textContent = "Ready";
       saveChats(); renderMessages();
