@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#070709" />
   <title>Churky Gold — Luxury AI Workspace</title>
   <link rel="icon" type="image/png" href="/icon.png" />
-  <!-- Inline PWA Manifest so Churky can be installed on PC & Phone -->
-  <link rel="manifest" href='data:application/manifest+json,{"name":"Churky Gold","short_name":"Churky","start_url":"/","display":"standalone","background_color":"#070709","theme_color":"#facc15","icons":[{"src":"/icon.png","sizes":"192x192","type":"image/png"},{"src":"/icon.png","sizes":"512x512","type":"image/png"}]}' />
+  <!-- Inline PWA Manifest (properly URL-encoded) so Churky can be installed on PC & Phone -->
+  <link rel="manifest" id="pwa-manifest" href='data:application/manifest+json;charset=utf-8,%7B%22name%22%3A%22Churky%20Gold%22%2C%22short_name%22%3A%22Churky%22%2C%22start_url%22%3A%22%2F%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23070709%22%2C%22theme_color%22%3A%22%23facc15%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22%2Ficon.png%22%2C%22sizes%22%3A%22192x192%22%2C%22type%22%3A%22image%2Fpng%22%7D%2C%7B%22src%22%3A%22%2Ficon.png%22%2C%22sizes%22%3A%22512x512%22%2C%22type%22%3A%22image%2Fpng%22%7D%5D%7D' />
   <style>
     :root {
       --bg-main: #070709;
