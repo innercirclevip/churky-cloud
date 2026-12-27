@@ -975,6 +975,8 @@
     let attachedDocText = "";
     let attachedDocName = "";
     let chats = JSON.parse(localStorage.getItem("churky_chats") || "[]");
+    let activeChatId = null;
+
     // ===== MOBILE SIDEBAR =====
     function toggleMobileSidebar(forceState) {
       const sb = document.querySelector(".sidebar");
@@ -1106,13 +1108,7 @@
       if (e.key === "Enter") unlockWorkspace();
     });
 
-    // ===== MODE & SEARCH =====
-    function setMode(mode) {
-      currentMode = mode;
-      document.getElementById("mode-core").classList.toggle("active", mode === "core");
-      document.getElementById("mode-code").classList.toggle("active", mode === "code");
-      document.getElementById("mode-badge").textContent = mode === "core" ? "Churky Core" : "Code Studio";
-    }
+    // ===== SEARCH =====
     function toggleSearch() {
       useSearch = !useSearch;
       const row = document.getElementById("search-toggle-row");
@@ -1333,6 +1329,7 @@
             message: fullPrompt,
             prompt: fullPrompt,
             model,
+            provider: model.includes("llama") ? "groq" : model.includes("openrouter") ? "openrouter" : model.includes("gemini") ? "gemini" : "ollama",
             reasoning_model: reasoningModel === "default" ? null : reasoningModel,
             mode: currentMode,
             system: systemHint,
@@ -1340,8 +1337,12 @@
             image: imgPayload
           })
         });
-        const data = await res.json();
-        const reply = data.reply || data.response || data.message || JSON.stringify(data);
+        const rawText = await res.text();
+        let data = null;
+        try { data = JSON.parse(rawText); } catch {}
+        const reply = (data && (data.reply || data.response || data.message))
+          ? (data.reply || data.response || data.message)
+          : (data && data.detail ? `Server message: ${data.detail}` : rawText || "No response received.");
         chat.messages.push({ role: "assistant", content: reply });
         speakReply(reply);
 
