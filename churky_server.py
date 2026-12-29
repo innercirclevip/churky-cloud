@@ -17,8 +17,8 @@ dotenv_path = find_dotenv()
 load_dotenv(dotenv_path)
 
 # --- SUPABASE SETUP (Safe fallback if key is missing/invalid) ---
-SUPABASE_URL = os.getenv("https://wggjwkheqdcfzporhxxp.supabase.co")
-SUPABASE_KEY = os.getenv("sb_publishable_0Z8sPyhx-ZUZDLapqj2L6g_x7_3dTWts")
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 supabase: Client | None = None
 if SUPABASE_URL and SUPABASE_KEY:
     try:
@@ -175,7 +175,7 @@ async def save_memory(req: MemoryUpdate):
 async def transcribe(audio: UploadFile = File(...)):
     try:
         api_key = os.getenv("GROQ_API_KEY")
-        client = OpenAI(base_url="[https://api.groq.com/openai/v1](https://api.groq.com/openai/v1)", api_key=api_key)
+        client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=api_key)
         audio_bytes = await audio.read()
         temp_file = BASE / "temp_audio.webm"
         temp_file.write_bytes(audio_bytes)
@@ -240,7 +240,7 @@ async def get_chat(chat_id: str):
 @app.post("/edit_image")
 async def edit_image(prompt: str):
     try:
-        image_url = f"[https://image.pollinations.ai/prompt/](https://image.pollinations.ai/prompt/){prompt}?width=1024&height=1024&nologo=true&model=flux"
+        image_url = f"https://image.pollinations.ai/prompt/{prompt}?width=1024&height=1024&nologo=true&model=flux"
         return {"url": image_url}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -290,7 +290,7 @@ async def chat(req: ChatRequest):
             last_error = "Unknown error"
             for model_name in OPENROUTER_FREE_MODELS:
                 try:
-                    client = OpenAI(base_url="[https://openrouter.ai/api/v1](https://openrouter.ai/api/v1)", api_key=os.getenv("OPENROUTER_API_KEY"), timeout=60.0)
+                    client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=os.getenv("OPENROUTER_API_KEY"), timeout=60.0)
                     r = client.chat.completions.create(model=model_name, messages=messages, temperature=0.7, max_tokens=4000)
                     return r.choices[0].message.content
                 except Exception as e:
@@ -299,7 +299,7 @@ async def chat(req: ChatRequest):
             raise Exception(f"All free models failed. Last error: {last_error}")
         else:
             api_key = os.getenv("GROQ_API_KEY")
-            client = OpenAI(base_url="[https://api.groq.com/openai/v1](https://api.groq.com/openai/v1)", api_key=api_key, timeout=60.0)
+            client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=api_key, timeout=60.0)
             messages = [{"role": "system", "content": system_prompt}]
             for msg in clean_history[-15:]:
                 messages.append(msg)
