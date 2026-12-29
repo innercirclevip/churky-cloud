@@ -853,7 +853,7 @@
           <option value="openai/gpt-oss-120b">Reason: ChatGPT</option>
         </select>
         <select class="model-select" id="model-select" title="Active Model">
-          <option value="llama-3.1-8b-instant" selected>Groq Llama 3.1 (Fast)</option>
+          <option value="llama-3.3-70b-versatile" selected>Groq Llama 3.3 70B (Fast)</option>
           <option value="openrouter/free">OpenRouter Free (Genius)</option>
           <option value="gemini-2.5-flash">Google Gemini (Flash)</option>
           <option value="ollama/qwen2.5:3b">Local Ollama (Offline)</option>
@@ -1328,7 +1328,7 @@
 
       const fallbackQueue = [
         { model, provider: inferProvider(model) },
-        { model: "llama-3.1-8b-instant", provider: "groq" },
+        { model: "llama-3.3-70b-versatile", provider: "groq" },
         { model: "openrouter/free", provider: "openrouter" }
       ].filter((item, idx, arr) =>
         arr.findIndex(x => x.model === item.model && x.provider === item.provider) === idx

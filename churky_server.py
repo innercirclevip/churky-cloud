@@ -41,10 +41,10 @@ except FileNotFoundError:
 OWNER = CONFIG.get("owner_name", "Fernando Marcos Pérez")
 
 OPENROUTER_FREE_MODELS = [
-    "deepseek/deepseek-r1:free",
+    "openrouter/free",
     "meta-llama/llama-3.3-70b-instruct:free",
     "google/gemini-2.0-flash-exp:free",
-    "qwen/qwen-2.5-coder-32b-instruct:free"
+    "deepseek/deepseek-r1:free"
 ]
 
 app = FastAPI()
