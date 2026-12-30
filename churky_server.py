@@ -41,21 +41,17 @@ except FileNotFoundError:
 
 OWNER = CONFIG.get("owner_name", "Fernando Marcos Pérez")
 
-GROQ_DEFAULT_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+GROQ_DEFAULT_MODEL = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
 GROQ_FAST_MODELS = [
     GROQ_DEFAULT_MODEL,
-    "llama-3.3-70b-versatile",
     "llama-3.1-8b-instant",
-    "gemma2-9b-it",
-    "mixtral-8x7b-32768",
+    "llama-3.3-70b-versatile",
 ]
 
 OPENROUTER_FREE_MODELS = [
     os.getenv("OPENROUTER_MODEL", "openrouter/free"),
     "openrouter/free",
     "meta-llama/llama-3.3-70b-instruct:free",
-    "qwen/qwen3-32b:free",
-    "deepseek/deepseek-r1:free",
 ]
 
 def decode_if_url_encoded(text: str) -> str:
@@ -302,7 +298,7 @@ async def chat(req: ChatRequest):
     def call_ai():
         if req.model.startswith("ollama/"):
             local_model = req.model.replace("ollama/", "")
-            client = OpenAI(base_url="http://localhost:11434/v1", api_key="ollama")
+            client = OpenAI(base_url="http://localhost:11434/v1", api_key="ollama", timeout=20.0)
             messages = [{"role": "system", "content": system_prompt}]
             for msg in clean_history[-15:]:
                 messages.append(msg)
@@ -317,21 +313,28 @@ async def chat(req: ChatRequest):
             messages.append({"role": "user", "content": req.message})
             last_error = "Unknown error"
             seen = set()
-            for model_name in OPENROUTER_FREE_MODELS:
-                if not model_name or model_name in seen:
-                    continue
-                seen.add(model_name)
-                try:
-                    client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=os.getenv("OPENROUTER_API_KEY"), timeout=60.0)
-                    r = client.chat.completions.create(model=model_name, messages=messages, temperature=0.7, max_tokens=4000)
-                    return decode_if_url_encoded(r.choices[0].message.content)
-                except Exception as e:
-                    last_error = str(e)
-                    continue
+            or_key = os.getenv("OPENROUTER_API_KEY")
+            if or_key:
+                for model_name in OPENROUTER_FREE_MODELS:
+                    if not model_name or model_name in seen:
+                        continue
+                    seen.add(model_name)
+                    try:
+                        client = OpenAI(
+                            base_url="https://openrouter.ai/api/v1",
+                            api_key=or_key,
+                            timeout=20.0,
+                            default_headers={"HTTP-Referer": "https://churky-cloud.onrender.com", "X-Title": "Churky"},
+                        )
+                        r = client.chat.completions.create(model=model_name, messages=messages, temperature=0.7, max_tokens=4000)
+                        return decode_if_url_encoded(r.choices[0].message.content)
+                    except Exception as e:
+                        last_error = f"OpenRouter ({model_name}): {e}"
+                        continue
             # Automatic fallback to fast Groq models
             groq_key = os.getenv("GROQ_API_KEY")
             if groq_key:
-                gclient = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=groq_key, timeout=60.0)
+                gclient = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=groq_key, timeout=20.0)
                 seen_g = set()
                 for gmodel in GROQ_FAST_MODELS:
                     if not gmodel or gmodel in seen_g:
@@ -346,7 +349,7 @@ async def chat(req: ChatRequest):
             raise Exception(f"All cloud models failed. Last error: {last_error}")
         else:
             api_key = os.getenv("GROQ_API_KEY")
-            client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=api_key, timeout=60.0)
+            client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=api_key, timeout=20.0)
             messages = [{"role": "system", "content": system_prompt}]
             for msg in clean_history[-15:]:
                 messages.append(msg)
@@ -359,12 +362,17 @@ async def chat(req: ChatRequest):
                     ]
                 }
                 messages.append(user_msg)
-                r = client.chat.completions.create(model="qwen/qwen3.8-27b", messages=messages, temperature=0.7, max_tokens=2000)
+                r = client.chat.completions.create(model="llama-3.2-11b-vision-preview", messages=messages, temperature=0.7, max_tokens=2000)
                 return decode_if_url_encoded(r.choices[0].message.content)
 
             messages.append({"role": "user", "content": req.message})
             last_groq_error = None
             candidate_models = [req.model] + GROQ_FAST_MODELS
+            try:
+                live_models = [m.id for m in client.models.list().data if "whisper" not in m.id.lower() and "tts" not in m.id.lower()]
+                candidate_models = [req.model] + GROQ_FAST_MODELS + live_models[:3]
+            except Exception:
+                pass
             seen_g = set()
             for gmodel in candidate_models:
                 if not gmodel or gmodel in seen_g or gmodel == "openai/gpt-oss-120b":
@@ -382,7 +390,12 @@ async def chat(req: ChatRequest):
             if or_key:
                 for model_name in OPENROUTER_FREE_MODELS:
                     try:
-                        oclient = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=or_key, timeout=60.0)
+                        oclient = OpenAI(
+                            base_url="https://openrouter.ai/api/v1",
+                            api_key=or_key,
+                            timeout=20.0,
+                            default_headers={"HTTP-Referer": "https://churky-cloud.onrender.com", "X-Title": "Churky"},
+                        )
                         r = oclient.chat.completions.create(model=model_name, messages=messages, temperature=0.7, max_tokens=4000)
                         return decode_if_url_encoded(r.choices[0].message.content)
                     except Exception:
@@ -404,6 +417,7 @@ async def chat(req: ChatRequest):
 
         return {"reply": reply, "chat_id": chat_id}
     except Exception as e:
+        print(f"CHAT ERROR: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/icon.png")
