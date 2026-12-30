@@ -73,7 +73,7 @@ class ChatRequest(BaseModel):
     original_message: str | None = None
     chat_id: str | None = None
     image_base64: str | None = None
-    model: str = "llama-3.3-70b-versatile"
+    model: str = "llama-3.1-8b-instant"
     engine: str = "core"   # "core" or "code"
     search: bool = False
     think: bool = False
@@ -196,7 +196,7 @@ async def save_memory(req: MemoryUpdate):
 async def transcribe(audio: UploadFile = File(...)):
     try:
         api_key = os.getenv("GROQ_API_KEY")
-        client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=api_key)
+        client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=api_key, timeout=20.0)
         audio_bytes = await audio.read()
         temp_file = BASE / "temp_audio.webm"
         temp_file.write_bytes(audio_bytes)
@@ -556,7 +556,8 @@ async def serve_ui():
             <div class="input-top-row">
                 <div class="input-pills">
                     <select id="model-selector" class="model-selector-pill">
-                        <option value="llama-3.3-70b-versatile">Fast (Groq Llama 3.3)</option>
+                        <option value="llama-3.1-8b-instant">Fast (Groq Llama 3.1)</option>
+                        <option value="llama-3.3-70b-versatile">Pro (Groq Llama 3.3)</option>
                         <option value="openrouter/free">Genius (OpenRouter Free)</option>
                         <option value="ollama/qwen2.5:3b">Private (Local)</option>
                     </select>
@@ -600,166 +601,122 @@ async def serve_ui():
         const chatBox = document.getElementById('chat-box'), input = document.getElementById('msg-input'), micBtn = document.getElementById('mic-btn'), sidebar = document.getElementById('sidebar'), overlay = document.getElementById('sidebar-overlay'), chatList = document.getElementById('chat-list'), modelSelector = document.getElementById('model-selector'), autoReadBtn = document.getElementById('auto-read-btn'), thinkBtn = document.getElementById('think-btn');
         const actionModal = document.getElementById('action-modal'), modalOverlay = document.getElementById('modal-overlay');
 
-        function decodeIfEncoded(text) {
-            let clean = String(text || '');
-            try { if (/%[0-9A-Fa-f]{2}/.test(clean)) clean = decodeURIComponent(clean.replace(/\+/g, ' ')); } catch (e) {}
-            return clean;
-        }
-        input.addEventListener('paste', (e) => {
-            const pasted = (e.clipboardData || window.clipboardData).getData('text');
-            if (pasted && /%[0-9A-Fa-f]{2}/.test(pasted)) {
-                e.preventDefault();
-                const decoded = decodeIfEncoded(pasted);
-                const start = input.selectionStart || 0, end = input.selectionEnd || 0;
-                input.value = input.value.slice(0, start) + decoded + input.value.slice(end);
-                const caret = start + decoded.length;
-                input.setSelectionRange(caret, caret);
-            }
-        });
-        document.getElementById('main-app').addEventListener('click', () => {
-            if (!audioUnlocked) { audioUnlocked = true; const w = document.getElementById('welcome-msg').innerText; if (autoRead) speakText(w); }
-        }, { once: true });
-        function openModal() { actionModal.classList.add('open'); modalOverlay.classList.add('active'); }
-        function closeModal() { actionModal.classList.remove('open'); modalOverlay.classList.remove('active'); }
-        function toggleAutoRead() {
-            autoRead = !autoRead;
-            if (autoRead) { autoReadBtn.classList.remove('off'); autoReadBtn.innerText = '🔊'; }
-            else { autoReadBtn.classList.add('off'); autoReadBtn.innerText = '🔇'; window.speechSynthesis.cancel(); }
-        }
-        function toggleWebMode() {
-            webMode = !webMode;
-            if (webMode) { thinkBtn.classList.add('active'); input.placeholder = "Search the web..."; }
-            else { thinkBtn.classList.remove('active'); input.placeholder = "Type a message..."; }
+        function toggleSidebar() { sidebar.classList.toggle('open'); overlay.classList.toggle('active'); if (sidebar.classList.contains('open')) loadChats(); }
+        function openModal() { modalOverlay.classList.add('active'); actionModal.classList.add('open'); }
+        function closeModal() { modalOverlay.classList.remove('active'); actionModal.classList.remove('open'); }
+        function toggleWebMode() { webMode = !webMode; thinkBtn.classList.toggle('active', webMode); }
+        function toggleAutoRead() { autoRead = !autoRead; autoReadBtn.classList.toggle('off', !autoRead); }
+        function triggerTool(type) {
+            if (type === 'Image') input.value = 'Generate an image of: ';
+            else if (type === 'Web') { webMode = true; thinkBtn.classList.add('active'); input.placeholder = 'Ask anything (Web Search ON)...'; }
+            else if (type === 'Code') input.value = 'Write complete code for: ';
+            else if (type === 'Fix') input.value = 'Fix this bug step by step: ';
             input.focus();
         }
-        function toggleSidebar() { sidebar.classList.toggle('open'); overlay.classList.toggle('active'); if (sidebar.classList.contains('open')) loadChats(); }
-        function startNewChat() {
-            sidebar.classList.remove('open'); overlay.classList.remove('active'); currentChatId = null; imgBase64 = null;
-            chatBox.innerHTML = '<div class="msg ai-msg" id="welcome-msg">New session started.</div>';
-            input.value = ''; input.disabled = false; setTimeout(() => input.focus(), 100);
-            if (autoRead && audioUnlocked) speakText("New session started.");
+        function appendMsg(role, text) {
+            const div = document.createElement('div');
+            div.className = 'msg ' + (role === 'user' ? 'user-msg' : 'ai-msg');
+            div.textContent = text;
+            chatBox.appendChild(div);
+            chatBox.scrollTop = chatBox.scrollHeight;
+            return div;
         }
-        function triggerTool(tool) {
-            if (tool === 'Image') { input.value = "/image a highly detailed, photorealistic, 8k resolution photograph of "; input.focus(); }
-            else if (tool === 'Code') { input.value = "Write a complete, working script for the following request: "; input.focus(); }
-            else if (tool === 'Fix') { input.value = "Find the bugs in this code and provide the corrected version:\n\n"; input.focus(); }
-            else if (tool === 'Web') { webMode = true; thinkBtn.classList.add('active'); input.placeholder = "Search the web..."; input.focus(); addMsg("Web search mode activated for the next message.", "ai-msg", false); }
-        }
-        function loadVoices() { availableVoices = window.speechSynthesis.getVoices(); if (availableVoices.length === 0) setTimeout(loadVoices, 100); }
-        if (typeof window !== 'undefined' && window.speechSynthesis) { window.speechSynthesis.onvoiceschanged = loadVoices; loadVoices(); }
-        function speakText(text) {
-            if ('speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-                const u = new SpeechSynthesisUtterance(text);
-                let male = availableVoices.find(v => (v.name.includes('Aaron') || v.name.includes('Daniel') || v.name.includes('Alex')) && (v.name.includes('Premium') || v.name.includes('Enhanced')));
-                if (!male) male = availableVoices.find(v => v.name.includes('Aaron') || v.name.includes('Daniel') || v.name.includes('Alex') || v.name.includes('David') || v.name.includes('Mark') || v.name.includes('George'));
-                if (male) u.voice = male; else u.pitch = 0.7;
-                u.rate = 1.0; window.speechSynthesis.speak(u);
-            }
-        }
-        function copyText(text, btnElement) {
-            navigator.clipboard.writeText(decodeIfEncoded(text)).then(() => {
-                const orig = btnElement.innerHTML; btnElement.innerHTML = '✅ Copied!';
-                setTimeout(() => { btnElement.innerHTML = orig; }, 2000);
-            }).catch(err => console.error('Failed to copy:', err));
-        }
+        function startNewChat() { currentChatId = null; chatBox.innerHTML = ''; appendMsg('assistant', 'New page started. Ready, Fernando.'); }
         async function loadChats() {
             try {
-                const res = await fetch('/chats'); if (!res.ok) throw new Error("Server Error");
-                const chats = await res.json(); chatList.innerHTML = '';
-                if (!chats.length) chatList.innerHTML = '<div style="text-align:center; color:#94a3b8; font-size:12px; margin-top:20px;">No history yet.</div>';
-                chats.forEach(c => { const d = document.createElement('div'); d.className = 'chat-item'; d.innerText = c.name; d.onclick = () => loadChat(c.id); chatList.appendChild(d); });
-            } catch(e) { chatList.innerHTML = '<div style="color:red; font-size:12px;">Error: ' + e.message + '</div>'; }
+                const res = await fetch('/chats');
+                const data = await res.json();
+                chatList.innerHTML = '';
+                data.forEach(c => {
+                    const item = document.createElement('div');
+                    item.className = 'chat-item';
+                    item.textContent = c.name || c.id;
+                    item.onclick = async () => {
+                        currentChatId = c.id;
+                        toggleSidebar();
+                        const r = await fetch('/chats/' + encodeURIComponent(c.id));
+                        const msgs = await r.json();
+                        chatBox.innerHTML = '';
+                        msgs.forEach(m => appendMsg(m.role, m.content));
+                    };
+                    chatList.appendChild(item);
+                });
+            } catch (e) { console.warn('Failed to load chats:', e); }
         }
-        async function loadChat(chatId) {
-            currentChatId = chatId; toggleSidebar(); chatBox.innerHTML = '<div class="msg ai-msg">Loading...</div>';
-            try {
-                const res = await fetch(`/chats/${chatId}`); const history = await res.json(); chatBox.innerHTML = '';
-                history.forEach(msg => { if (msg.role === 'user') addMsg(Array.isArray(msg.content) ? msg.content.find(c=>c.type==='text')?.text : msg.content, 'user-msg', false); else if (msg.role === 'assistant') addMsg(msg.content, 'ai-msg', false); });
-                chatBox.scrollTop = chatBox.scrollHeight;
-            } catch(e) { chatBox.innerHTML = '<div class="msg ai-msg">Failed to load.</div>'; }
-        }
-        function addMsg(text, type, readAloud = true) {
-            const div = document.createElement('div'); div.className = `msg ${type}`;
-            let cleanText = decodeIfEncoded(text);
-            if (type === 'ai-msg') cleanText = cleanText.replace(/\*\*/g, '').replace(/---/g, '').replace(/__/g, '').replace(/^#+\s/gm, '');
-            const span = document.createElement('span'); span.innerText = cleanText; div.appendChild(span);
-            if (type === 'ai-msg') {
-                const bc = document.createElement('div'); bc.className = 'msg-actions';
-                const lb = document.createElement('button'); lb.className = 'speak-btn'; lb.innerHTML = '🔊 Listen';
-                lb.onclick = () => { if (window.speechSynthesis.speaking) window.speechSynthesis.cancel(); else speakText(cleanText); };
-                const cb = document.createElement('button'); cb.className = 'speak-btn'; cb.innerHTML = '📋 Copy';
-                cb.onclick = () => copyText(cleanText, cb);
-                bc.appendChild(lb); bc.appendChild(cb); div.appendChild(bc);
-                if (autoRead && readAloud && audioUnlocked) speakText(cleanText);
-            }
-            chatBox.appendChild(div); chatBox.scrollTop = chatBox.scrollHeight;
-        }
-        async function toggleRecording() {
-            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-            if (isRecording) { mediaRecorder.stop(); isRecording = false; micBtn.style.color = '#fff'; return; }
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({ audio: true }); mediaRecorder = new MediaRecorder(stream); audioChunks = [];
-                mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
-                mediaRecorder.onstop = async () => {
-                    const fd = new FormData(); fd.append("audio", new Blob(audioChunks, { type: 'audio/webm' }), "voice.webm");
-                    addMsg("Transcribing audio...", "ai-msg", false);
-                    try {
-                        const res = await fetch('/transcribe', { method: 'POST', body: fd }); const data = await res.json();
-                        if (res.ok) { document.querySelectorAll('.ai-msg').forEach(el => { if (el.innerText.includes("Transcribing audio...")) el.remove(); }); input.value = data.text; }
-                    } catch(e) { addMsg("Voice error.", "ai-msg", false); }
-                };
-                mediaRecorder.start(); isRecording = true; micBtn.style.color = 'red';
-            } catch (err) { addMsg("Microphone access denied.", "ai-msg", false); }
-        }
-        function handleImage() {
-            const file = document.getElementById('img-input').files[0] || document.getElementById('camera-input').files[0]; if (!file) return;
-            const r = new FileReader(); r.onload = e => { imgBase64 = e.target.result.split(',')[1]; addMsg("[Image Attached]", "ai-msg", false); }; r.readAsDataURL(file);
+        async function handleImage() {
+            const f = document.getElementById('img-input').files[0] || document.getElementById('camera-input').files[0];
+            if (!f) return;
+            const reader = new FileReader();
+            reader.onload = () => { imgBase64 = reader.result.split(',')[1]; appendMsg('user', '[Image attached: ' + f.name + ']'); };
+            reader.readAsDataURL(f);
         }
         async function handleDoc() {
-            const file = document.getElementById('doc-input').files[0]; if (!file) return;
-            const fd = new FormData(); fd.append("file", file); addMsg("Reading document...", "ai-msg", false);
-            try { const res = await fetch('/upload_doc', { method: 'POST', body: fd }); const data = await res.json(); if (res.ok) input.value = "Analyze this document: " + data.text; } catch(e) {}
+            const f = document.getElementById('doc-input').files[0];
+            if (!f) return;
+            const fd = new FormData(); fd.append('file', f);
+            const res = await fetch('/upload_doc', { method: 'POST', body: fd });
+            const data = await res.json();
+            if (data.text) { input.value = data.text.slice(0, 4000); appendMsg('user', '[Loaded document: ' + f.name + ']'); }
         }
         async function sendMessage() {
-            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-            const text = decodeIfEncoded(input.value.trim()); if (!text && !imgBase64) return; input.value = '';
-            const selectedModel = modelSelector.value, originalText = text;
-            addMsg(text + (imgBase64 ? " [Image]" : ""), 'user-msg', false); input.disabled = true;
-            const thinkingId = "thinking-" + Date.now();
-            const td = document.createElement('div'); td.className = 'msg ai-msg'; td.id = thinkingId; td.innerText = webMode ? 'Searching the web...' : 'Churky is thinking...'; chatBox.appendChild(td); chatBox.scrollTop = chatBox.scrollHeight;
+            const text = input.value.trim();
+            if (!text && !imgBase64) return;
+            input.value = '';
+            appendMsg('user', text || '[Image]');
+            const thinking = appendMsg('assistant', 'Thinking...');
             try {
-                let finalMessage = text;
-                if (webMode && text) {
-                    try {
-                        const sr = await fetch('/web_search?query=' + encodeURIComponent(text)); const sd = await sr.json();
-                        finalMessage = `[WEB SEARCH RESULTS]:\n${sd.context}\n\n[USER QUESTION]: ${text}\n\nInstructions: Answer accurately using the web search results above.`;
-                        document.getElementById(thinkingId).innerText = 'Churky is reading results...';
-                    } catch(e) {}
-                    webMode = false; thinkBtn.classList.remove('active'); input.placeholder = "Type a message...";
+                const res = await fetch('/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        message: text,
+                        original_message: text,
+                        chat_id: currentChatId,
+                        image_base64: imgBase64,
+                        model: modelSelector.value,
+                        search: webMode,
+                        think: webMode
+                    })
+                });
+                imgBase64 = null;
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.detail || 'Server error');
+                currentChatId = data.chat_id;
+                thinking.textContent = data.reply;
+                if (autoRead && 'speechSynthesis' in window) {
+                    const u = new SpeechSynthesisUtterance(data.reply);
+                    window.speechSynthesis.speak(u);
                 }
-                if (text.toLowerCase().startsWith("/image") || text.toLowerCase().includes("generate an image")) {
-                    const p = text.replace(/\/image/gi, '').replace(/generate an image/gi, '').trim();
-                    const res = await fetch('/edit_image?prompt=' + encodeURIComponent(p), { method: 'POST' });
-                    const data = await res.json(); document.getElementById(thinkingId).remove();
-                    if (res.ok) {
-                        const d = document.createElement('div'); d.className = 'msg ai-msg'; d.innerHTML = `<p>Here is the realistic image:</p><img src="${data.url}" style="width:100%; border-radius:10px; margin-top:10px;">`; chatBox.appendChild(d); chatBox.scrollTop = chatBox.scrollHeight;
-                        if (autoRead && audioUnlocked) speakText("Here is your image.");
-                    } else addMsg("Error: " + data.detail, 'ai-msg', false);
-                } else {
-                    const res = await fetch('/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: finalMessage, original_message: originalText, chat_id: currentChatId, image_base64: imgBase64, model: selectedModel }) });
-                    if (!res.ok) { const ed = await res.json(); throw new Error(ed.detail || "Server Error"); }
-                    const data = await res.json(); document.getElementById(thinkingId).remove(); addMsg(data.reply, 'ai-msg', true); if (data.chat_id) currentChatId = data.chat_id;
-                }
-            } catch (e) { const te = document.getElementById(thinkingId); if (te) te.remove(); addMsg("CRASH LOG: " + e.message, 'ai-msg', false); }
-            imgBase64 = null; document.getElementById('img-input').value = ''; document.getElementById('camera-input').value = ''; input.disabled = false; input.focus();
+            } catch (e) {
+                thinking.textContent = 'Error: ' + e.message;
+            }
+        }
+        async function toggleRecording() {
+            if (!isRecording) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+                    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                    mediaRecorder.onstop = async () => {
+                        const blob = new Blob(audioChunks, { type: 'audio/webm' });
+                        const fd = new FormData(); fd.append('audio', blob, 'audio.webm');
+                        const res = await fetch('/transcribe', { method: 'POST', body: fd });
+                        const data = await res.json();
+                        if (data.text) { input.value = data.text; sendMessage(); }
+                    };
+                    mediaRecorder.start();
+                    isRecording = true; micBtn.textContent = '⏹️';
+                } catch (e) { console.warn('Mic error:', e); }
+            } else {
+                mediaRecorder.stop();
+                isRecording = false; micBtn.textContent = '🎤';
+            }
         }
     </script>
 </body>
-</html>
-    """
+</html>"""
 
 if __name__ == "__main__":
-    print("Starting Churky Co-Pilot...")
-    port = int(os.environ.get("PORT", 8002))
+    port = int(os.getenv("PORT", 8002))
     uvicorn.run(app, host="0.0.0.0", port=port)
