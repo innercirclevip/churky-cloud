@@ -8,6 +8,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from fastapi.responses import HTMLResponse, FileResponse, Response
 from starlette.concurrency import run_in_threadpool
+from urllib.parse import unquote
+import re
 import PyPDF2
 import docx
 from duckduckgo_search import DDGS
@@ -40,26 +42,33 @@ except FileNotFoundError:
 
 OWNER = CONFIG.get("owner_name", "Fernando Marcos Pérez")
 
+GROQ_DEFAULT_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+GROQ_FAST_MODELS = [
+    GROQ_DEFAULT_MODEL,
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+    "gemma2-9b-it",
+    "mixtral-8x7b-32768",
+]
 OPENROUTER_FREE_MODELS = [
+    os.getenv("OPENROUTER_MODEL", "openrouter/free"),
     "openrouter/free",
     "meta-llama/llama-3.3-70b-instruct:free",
-    "google/gemini-2.0-flash-exp:free",
+    "qwen/qwen3-32b:free",
     "deepseek/deepseek-r1:free"
 ]
 
-app = FastAPI()
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-
-class ChatRequest(BaseModel):
-    message: str
-    original_message: str | None = None
-    chat_id: str | None = None
-    image_base64: str | None = None
-    model: str = "openrouter/free"
-    engine: str = "core"   # "core" or "code"
-    search: bool = False
-    think: bool = False
-
+def decode_if_url_encoded(text: str) -> str:
+    """Safely decodes URL-encoded strings (e.g. %20, %0A, %C3%B3) into clean plain text."""
+    if not text:
+        return text
+    if re.search(r"%[0-9A-Fa-f]{2}", text):
+        try:
+            decoded = unquote(text.replace("+", " "))
+            return decoded
+        except Exception:
+            return text
+    return text
 class AuthRequest(BaseModel):
     passphrase: str
 
@@ -95,10 +104,13 @@ OWNER CONTEXT:
 Current real-world date and time: {current_time}
 
 STRICT RULES (OBEY WITHOUT QUESTION):
-1. NEVER ask clarifying questions. Execute instructions immediately.
-2. FORMATTING (CRITICAL): You MUST use plain text paragraphs only. DO NOT use markdown symbols like asterisks (**) for bold, dashes (---) for dividers, or hashtags (#) for headers. Just write normal sentences. The ONLY exception is if the user asks for code, then use standard code blocks.
-3. TONE: Direct, professional human being. No corporate AI filler.
-4. NO PLACEHOLDERS. Sign off as Fernando Marcos Pérez if needed.
+1. NEVER ask clarifying questions. Execute instructions immediately and flow naturally with {OWNER}.
+2. FORMATTING (CRITICAL): You MUST use plain text paragraphs only. DO NOT use markdown symbols like asterisks (**) for bold, dashes (---) for dividers, or hashtags (#) for headers. Just write normal, clean sentences. The ONLY exception is if the user asks for code, then use standard code blocks.
+3. NO URL ENCODING: Always output normal readable text with real spaces and line breaks. Never output %20, %0A, or mailto-encoded text.
+4. DRAFTS & AMPLIFICATION: When asked to modify, rewrite, or amplify a message or draft, make it clearer, stronger, more persuasive, and naturally human while preserving every key fact.
+5. TRANSLATION ACCURACY: When asked to translate (including Mexican Spanish), translate faithfully without adding, removing, or changing facts. Use natural, respectful formal tone ("usted") unless told otherwise.
+6. TONE: Direct, clear, professional human being. No corporate AI filler.
+7. NO PLACEHOLDERS. Sign off as Fernando Marcos Pérez if needed.
 
 {ltm_context}
 OWNER CONTEXT:
@@ -259,6 +271,9 @@ async def web_search(query: str):
 @app.post("/chat")
 async def chat(req: ChatRequest):
     chat_id = req.chat_id or datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    req.message = decode_if_url_encoded(req.message)
+    if req.original_message:
+        req.original_message = decode_if_url_encoded(req.original_message)
 
     clean_history = []
     if supabase:
@@ -288,15 +303,34 @@ async def chat(req: ChatRequest):
                 messages.append(msg)
             messages.append({"role": "user", "content": req.message})
             last_error = "Unknown error"
+            seen = set()
             for model_name in OPENROUTER_FREE_MODELS:
+                if not model_name or model_name in seen:
+                    continue
+                seen.add(model_name)
                 try:
                     client = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=os.getenv("OPENROUTER_API_KEY"), timeout=60.0)
                     r = client.chat.completions.create(model=model_name, messages=messages, temperature=0.7, max_tokens=4000)
-                    return r.choices[0].message.content
+                    return decode_if_url_encoded(r.choices[0].message.content)
                 except Exception as e:
                     last_error = str(e)
                     continue
-            raise Exception(f"All free models failed. Last error: {last_error}")
+            # Automatic fallback to Groq if OpenRouter free models are unavailable
+            groq_key = os.getenv("GROQ_API_KEY")
+            if groq_key:
+                gclient = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=groq_key, timeout=60.0)
+                seen_g = set()
+                for gmodel in GROQ_FAST_MODELS:
+                    if not gmodel or gmodel in seen_g:
+                        continue
+                    seen_g.add(gmodel)
+                    try:
+                        r = gclient.chat.completions.create(model=gmodel, messages=messages, temperature=0.7, max_tokens=2000)
+                        return decode_if_url_encoded(r.choices[0].message.content)
+                    except Exception as ge:
+                        last_error = f"{last_error} | Groq ({gmodel}): {ge}"
+                        continue
+            raise Exception(f"All cloud models failed. Last error: {last_error}")
         else:
             api_key = os.getenv("GROQ_API_KEY")
             client = OpenAI(base_url="https://api.groq.com/openai/v1", api_key=api_key, timeout=60.0)
@@ -314,56 +348,37 @@ async def chat(req: ChatRequest):
             else:
                 user_msg = {"role": "user", "content": req.message}
             messages.append(user_msg)
-            model_to_use = "qwen/qwen3.8-27b" if req.image_base64 else req.model
-            r = client.chat.completions.create(model=model_to_use, messages=messages, temperature=0.7, max_tokens=2000)
-            return r.choices[0].message.content
+            if req.image_base64:
+                model_to_use = "qwen/qwen3.8-27b"
+                r = client.chat.completions.create(model=model_to_use, messages=messages, temperature=0.7, max_tokens=2000)
+                return decode_if_url_encoded(r.choices[0].message.content)
 
-    try:
-        reply = await run_in_threadpool(call_ai)
+            # Try requested Groq model first, then fast Groq fallbacks
+            last_groq_error = None
+            candidate_models = [req.model] + GROQ_FAST_MODELS
+            seen_g = set()
+            for gmodel in candidate_models:
+                if not gmodel or gmodel in seen_g or gmodel in ("openai/gpt-oss-120b",):
+                    continue
+                seen_g.add(gmodel)
+                try:
+                    r = client.chat.completions.create(model=gmodel, messages=messages, temperature=0.7, max_tokens=2000)
+                    return decode_if_url_encoded(r.choices[0].message.content)
+                except Exception as ge:
+                    last_groq_error = ge
+                    continue
 
-        if supabase:
-            try:
-                save_msg = req.original_message if req.original_message else req.message
-                supabase.table('chat_history').insert([
-                    {"chat_id": chat_id, "role": "user", "content": save_msg},
-                    {"chat_id": chat_id, "role": "assistant", "content": reply}
-                ]).execute()
-            except Exception as e:
-                print(f"Supabase insert failed: {e}")
-
-        return {"reply": reply, "chat_id": chat_id}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.get("/icon.png")
-async def serve_icon():
-    return FileResponse(BASE / "icon.png")
-
-@app.get("/background.jpg")
-async def serve_bg():
-    return FileResponse(BASE / "background.jpg")
-
-@app.get("/manifest.json")
-async def get_manifest():
-    return {
-        "name": "Churky Co-Pilot",
-        "short_name": "Churky",
-        "start_url": "/",
-        "display": "standalone",
-        "background_color": "#111111",
-        "theme_color": "#4ade80",
-        "icons": [{"src": "/icon.png", "sizes": "512x512", "type": "image/png"}]
-    }
-
-@app.get("/sw.js")
-async def get_sw():
-    return Response(content="self.addEventListener('install', (e) => { self.skipWaiting(); });", media_type="application/javascript")
-
-@app.get("/classic", response_class=HTMLResponse)
-async def serve_ui():
-    return r"""
-<!DOCTYPE html>
-<html lang="en">
+            # Automatic fallback to OpenRouter if all Groq models fail
+            or_key = os.getenv("OPENROUTER_API_KEY")
+            if or_key:
+                for model_name in OPENROUTER_FREE_MODELS:
+                    try:
+                        oclient = OpenAI(base_url="https://openrouter.ai/api/v1", api_key=or_key, timeout=60.0)
+                        r = oclient.chat.completions.create(model=model_name, messages=messages, temperature=0.7, max_tokens=4000)
+                        return decode_if_url_encoded(r.choices[0].message.content)
+                    except Exception:
+                        continue
+            raise last_groq_error or Exception("No Groq model succeeded.")
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -519,8 +534,8 @@ async def serve_ui():
             <div class="input-top-row">
                 <div class="input-pills">
                     <select id="model-selector" class="model-selector-pill">
-                        <option value="openrouter/free">Genius</option>
-                        <option value="openai/gpt-oss-120b">Fast</option>
+                        <option value="llama-3.3-70b-versatile">Fast (Groq Llama 3.3)</option>
+                        <option value="openrouter/free">Genius (OpenRouter Free)</option>
                         <option value="ollama/qwen2.5:3b">Private (Local)</option>
                     </select>
                     <button class="pill-btn" id="think-btn" onclick="toggleWebMode()">✨ Think</button>
@@ -689,32 +704,32 @@ async def serve_ui():
                 );
 
                 if (!maleVoice) {
-                    maleVoice = availableVoices.find(v => 
-                        v.name.includes('Aaron') || v.name.includes('Daniel') || v.name.includes('Alex') || 
-                        v.name.includes('David') || v.name.includes('Mark') || v.name.includes('George')
-                    );
-                }
-                
-                if (maleVoice) {
-                    utterance.voice = maleVoice;
-                } else {
-                    utterance.pitch = 0.7;
-                }
-                
-                utterance.rate = 1.0; 
-                window.speechSynthesis.speak(utterance);
-            }
-        }
-
-        function copyText(text, btnElement) {
+        function decodeIfEncoded(text) {
             let clean = String(text || '');
             try {
                 if (/%[0-9A-Fa-f]{2}/.test(clean)) {
                     clean = decodeURIComponent(clean.replace(/\+/g, ' '));
                 }
-            } catch (e) {
-                // Keep original text if it contains a literal '%' that isn't URL-encoded
+            } catch (e) {}
+            return clean;
+        }
+
+        // Automatically decode URL-encoded text the moment you paste it into the box
+        input.addEventListener('paste', (e) => {
+            const pasted = (e.clipboardData || window.clipboardData).getData('text');
+            if (pasted && /%[0-9A-Fa-f]{2}/.test(pasted)) {
+                e.preventDefault();
+                const decoded = decodeIfEncoded(pasted);
+                const start = input.selectionStart || 0;
+                const end = input.selectionEnd || 0;
+                input.value = input.value.slice(0, start) + decoded + input.value.slice(end);
+                const caret = start + decoded.length;
+                input.setSelectionRange(caret, caret);
             }
+        });
+
+        function copyText(text, btnElement) {
+            const clean = decodeIfEncoded(text);
             navigator.clipboard.writeText(clean).then(() => {
                 const originalText = btnElement.innerHTML;
                 btnElement.innerHTML = '✅ Copied!';
@@ -745,7 +760,7 @@ async def serve_ui():
         function addMsg(text, type, readAloud = true) {
             const div = document.createElement('div'); div.className = `msg ${type}`;
             
-            let cleanText = text;
+            let cleanText = decodeIfEncoded(text);
             if (type === 'ai-msg') {
                 cleanText = cleanText.replace(/\*\*/g, ''); 
                 cleanText = cleanText.replace(/---/g, '');  
@@ -815,7 +830,7 @@ async def serve_ui():
 
         async function sendMessage() {
             if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-            const text = input.value.trim(); if (!text && !imgBase64) return; input.value = '';
+            const text = decodeIfEncoded(input.value.trim()); if (!text && !imgBase64) return; input.value = '';
             
             const selectedModel = modelSelector.value;
             const originalText = text; 
