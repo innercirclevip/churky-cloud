@@ -707,7 +707,15 @@ async def serve_ui():
         }
 
         function copyText(text, btnElement) {
-            navigator.clipboard.writeText(text).then(() => {
+            let clean = String(text || '');
+            try {
+                if (/%[0-9A-Fa-f]{2}/.test(clean)) {
+                    clean = decodeURIComponent(clean.replace(/\+/g, ' '));
+                }
+            } catch (e) {
+                // Keep original text if it contains a literal '%' that isn't URL-encoded
+            }
+            navigator.clipboard.writeText(clean).then(() => {
                 const originalText = btnElement.innerHTML;
                 btnElement.innerHTML = '✅ Copied!';
                 setTimeout(() => { btnElement.innerHTML = originalText; }, 2000);
